@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   panelTexture, floorTexture, hazardTexture, buildGenerator, buildTurret, buildStation,
-  buildSensor, buildFlag, updateFlagCloth, buildWeapon, teamColor,
+  buildSensor, buildFlag, updateFlagCloth, buildWeapon, teamColor, buildDeployable, buildVehiclePad,
 } from './models.js';
 
 const PALETTES = {
@@ -222,27 +222,7 @@ export class Renderer {
 
     // structures
     this.structViews = new Map();
-    for (const s of structures) {
-      let v;
-      if (s.type === 'generator') v = buildGenerator(s.team);
-      else if (s.type === 'turret') v = buildTurret(s.team);
-      else if (s.type === 'station') v = buildStation(s.team);
-      else v = buildSensor(s.team);
-      v.root.position.set(s.pos[0], s.pos[1], s.pos[2]);
-      v.root.rotation.y = s.facing > 0 ? -Math.PI / 2 : Math.PI / 2;
-      if (s.type === 'station') v.root.rotation.y += Math.PI / 2;
-      v.root.traverse((o) => {
-        if (o.isMesh) o.castShadow = true;
-      });
-      v.type = s.type;
-      v.team = s.team;
-      v.data = s;
-      v.hp = 1;
-      v.alive = true;
-      v.powered = true;
-      g.add(v.root);
-      this.structViews.set(s.id, v);
-    }
+    for (const s of structures) this.addStructureView(s);
 
     // flags + beams
     this.flagViews = flags.map((f) => {
@@ -268,6 +248,60 @@ export class Renderer {
       }
     }
     return pal;
+  }
+
+  /** Create the view for a base structure, the vehicle bay or a deployable. */
+  addStructureView(s) {
+    if (!this.mapGroup || this.structViews.has(s.id)) return;
+    let v;
+    const dep = !!s.deployable || s.type === 'vbay';
+    if (s.type === 'generator') v = buildGenerator(s.team);
+    else if (s.type === 'turret') v = buildTurret(s.team);
+    else if (s.type === 'station') v = buildStation(s.team);
+    else if (s.type === 'sensor') v = buildSensor(s.team);
+    else v = buildDeployable(s);
+    v.root.position.set(s.pos[0], s.pos[1], s.pos[2]);
+    if (!dep) {
+      v.root.rotation.y = s.facing > 0 ? -Math.PI / 2 : Math.PI / 2;
+      if (s.type === 'station') v.root.rotation.y += Math.PI / 2;
+    } else if (s.type === 'vbay') {
+      v.root.rotation.y = s.facing > 0 ? -Math.PI / 2 : Math.PI / 2;
+    } else if (s.type !== 'sentry' && s.type !== 'nest' && !s.wall) {
+      v.root.rotation.y = s.yaw || 0;
+    }
+    v.root.traverse((o) => {
+      if (o.isMesh && !(o.material && o.material.transparent)) o.castShadow = true;
+    });
+    if (s.type === 'vbay' && s.pad) {
+      const pad = buildVehiclePad(s.team);
+      pad.root.position.set(s.pad[0], s.pad[1] + 0.14, s.pad[2]);
+      this.mapGroup.add(pad.root);
+      v.padView = pad;
+    }
+    v.type = s.type;
+    v.team = s.team;
+    v.data = s;
+    v.hp = 1;
+    v.alive = true;
+    v.powered = true;
+    v.born = performance.now() / 1000;
+    this.mapGroup.add(v.root);
+    this.structViews.set(s.id, v);
+    return v;
+  }
+
+  removeStructureView(id) {
+    const v = this.structViews && this.structViews.get(id);
+    if (!v) return null;
+    this.structViews.delete(id);
+    if (this.mapGroup) {
+      this.mapGroup.remove(v.root);
+      if (v.padView) this.mapGroup.remove(v.padView.root);
+    }
+    v.root.traverse((o) => {
+      if (o.geometry) o.geometry.dispose();
+    });
+    return v;
   }
 
   buildTerrain(world, palette) {
@@ -466,6 +500,15 @@ export class Renderer {
         v.pitchG.rotation.x = row[5];
         v.eyeMat.emissiveIntensity = on ? 2 : 0;
         v.yawG.rotation.z = alive ? 0 : 0.35;
+      } else if (v.yawG) {
+        // sentry / nest: world yaw, model root unrotated
+        v.yawG.rotation.y = row[4];
+        v.pitchG.rotation.x = row[5];
+        v.glowMat.emissiveIntensity = on ? 2 : 0.1;
+      } else if (v.field) {
+        v.field.visible = on;
+      } else if (v.glowMat) {
+        v.glowMat.emissiveIntensity = on ? 2 : 0.1;
       } else if (v.type === 'generator') {
         v.coreMat.emissiveIntensity = alive ? 2.5 : 0.05;
         v.light.intensity = alive ? 60 : 0;
@@ -499,6 +542,17 @@ export class Renderer {
           v.ring.position.y = 0.6 + ((time * 0.8) % 1) * 1.8;
           v.ringMat.opacity = 0.5 * (1 - ((time * 0.8) % 1));
         }
+      }
+      if (v.spin && on) {
+        v.spin.rotation.y += dt * (v.type === 'watcher' ? 1.6 : v.type === 'relay' ? 2.5 : 1.0);
+        if (v.type === 'relay') v.spin.position.y = 0.4 + Math.sin(time * 3) * 0.25;
+        if (v.type === 'rally') v.spin.position.y = 2.55 + Math.sin(time * 2) * 0.12;
+      }
+      if (v.fieldMat) v.fieldMat.opacity = 0.2 + Math.sin(time * 5 + v.root.position.x) * 0.06;
+      if (v.data && v.data.deployable && !v.powered && fx && Math.random() < 0.15) {
+        // scrambled by static
+        const p = v.root.position;
+        fx.spark(p.x + (Math.random() - 0.5), p.y + 1 + Math.random(), p.z + (Math.random() - 0.5), 0x6ab8ff, 3, 4, 0.3);
       }
       if (!v.alive && v.type !== 'generator' && fx && Math.random() < 0.08) {
         const p = v.root.position;

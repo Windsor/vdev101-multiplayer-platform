@@ -44,6 +44,9 @@
     <div id="vitals">
       <div class="vrow"><span class="vlabel">ARMOR</span><div class="bar"><div id="hpbar" class="fill hp"></div></div><span id="hptext" class="vnum">100</span></div>
       <div class="vrow"><span class="vlabel">ENERGY</span><div class="bar"><div id="enbar" class="fill en"></div></div><span id="entext" class="vnum">100</span></div>
+      <div class="vrow" id="abilityrow"><span class="vlabel" id="abkey">Q</span><div class="bar"><div id="abbar" class="fill ab"></div></div><span id="abname" class="vnum wide"></span></div>
+      <div class="vrow hidden" id="vehrow"><span class="vlabel">HULL</span><div class="bar"><div id="vhpbar" class="fill hp"></div></div><span id="vhptext" class="vnum">100</span></div>
+      <div class="vrow hidden" id="vehenrow"><span class="vlabel">V-ENERGY</span><div class="bar"><div id="venbar" class="fill en"></div></div><span id="ventext" class="vnum">100</span></div>
       <div class="vrow small"><span id="armorname">Skimmer</span> · <span id="packname">Capacitor Pack</span> · <span id="speed">0</span> km/h</div>
     </div>
 
@@ -59,6 +62,9 @@
     <div id="oob" class="hidden">LEAVING MISSION AREA — TURN BACK</div>
     <div id="netinfo"></div>
     <div id="lowenergy" class="hidden">LOW ENERGY</div>
+    <div id="lockwarn" class="hidden">MISSILE LOCK</div>
+    <div id="status"></div>
+    <div id="prompt" class="hidden"></div>
     <div id="damageflash"></div>
   </div>
 
@@ -100,6 +106,13 @@
     </div>
   </div>
 
+  <div id="vbay" class="screen hidden">
+    <div class="panel">
+      <div class="panelhead"><h2>Vehicle Bay</h2><button class="btn ghost" data-close>Close (Esc)</button></div>
+      <div id="vbaybody"></div>
+    </div>
+  </div>
+
   <div id="qcmenu" class="hidden"></div>
 
   <div id="bigmap" class="screen hidden transparent"><canvas id="bigmapcanvas" width="900" height="900"></canvas><p class="hint">M — close map</p></div>
@@ -129,6 +142,7 @@
   <script src="/rr/shared/world.js"></script>
   <script src="/rr/shared/physics.js"></script>
   <script src="/rr/shared/projectile.js"></script>
+  <script src="/rr/shared/vehicle.js"></script>
   <script src="/rr/shared/quickchat.js"></script>
   <script type="module" src="/rr/js/main.js"></script>
 </body>

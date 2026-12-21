@@ -49,6 +49,10 @@ export class Audio {
     this.loops.spin = this.makeOscLoop('sawtooth', 120, this.sfx, 'lowpass', 1400);
     this.loops.repair = this.makeOscLoop('sine', 520, this.sfx, 'lowpass', 3000);
     this.loops.ambient = this.makeLoop(this.brown, 'lowpass', 220, 0.5, this.sfx);
+    this.loops.engine = this.makeOscLoop('sawtooth', 70, this.sfx, 'lowpass', 600);
+    this.loops.engineHiss = this.makeLoop(this.noise, 'bandpass', 1200, 0.8, this.sfx);
+    this.loops.burn = this.makeLoop(this.brown, 'lowpass', 700, 0.7, this.sfx);
+    this.loops.stream = this.makeOscLoop('sine', 300, this.sfx, 'lowpass', 2000);
     this.loops.ambient.gain.gain.value = 0.05;
   }
 
@@ -372,6 +376,128 @@ export class Audio {
         break;
       case 'click':
         this.tone(this.ui, { type: 'triangle', f0: 1500, dur: 0.03, gain: 0.08 });
+        break;
+      // ---- expanded arsenal
+      case 'fire-scatter':
+        this.noiseBurst(near, { dur: 0.3, f0: 2600, f1: 200, gain: 0.7, attack: 0.001 });
+        this.tone(near, { type: 'sine', f0: 140, f1: 45, dur: 0.3, gain: 0.6 });
+        break;
+      case 'fire-seeker':
+      case 'fire-nest':
+      case 'fire-breacher':
+        this.noiseBurst(near, { dur: 0.7, f0: 400, f1: 2400, gain: 0.45, type: 'bandpass', q: 1 });
+        this.tone(near, { type: 'sawtooth', f0: 70, f1: 140, dur: 0.4, gain: 0.18, filter: 600 });
+        break;
+      case 'fire-flamer':
+        if (!this.throttle('flm' + (pos ? 'r' : 'l'), 90)) return;
+        this.noiseBurst(near, { dur: 0.16, f0: 700, f1: 400, gain: 0.3, buffer: this.brown });
+        break;
+      case 'fire-arc':
+        this.noiseBurst(near, { dur: 0.25, f0: 7000, f1: 1200, gain: 0.4, type: 'bandpass', q: 3 });
+        this.tone(near, { type: 'square', f0: 120, f1: 60, dur: 0.2, gain: 0.2, filter: 1500 });
+        break;
+      case 'fire-needle':
+        this.tone(near, { type: 'sawtooth', f0: 4200, f1: 800, dur: 0.18, gain: 0.22, filter: 7000 });
+        this.noiseBurst(near, { dur: 0.08, f0: 9000, f1: 3000, gain: 0.2, type: 'highpass' });
+        break;
+      case 'fire-hailstorm':
+        this.tone(near, { type: 'sine', f0: 80, f1: 30, dur: 0.6, gain: 0.9 });
+        this.noiseBurst(near, { dur: 0.35, f0: 700, f1: 100, gain: 0.5, buffer: this.brown });
+        break;
+      case 'fire-static':
+        this.tone(near, { type: 'sine', f0: 300, f1: 2200, dur: 0.25, gain: 0.25 });
+        this.noiseBurst(near, { dur: 0.2, f0: 5000, f1: 1500, gain: 0.25, type: 'bandpass', q: 4 });
+        break;
+      case 'fire-sunhammer':
+        this.tone(near, { type: 'sine', f0: 60, f1: 25, dur: 1.2, gain: 1.0 });
+        this.tone(near, { type: 'sawtooth', f0: 1800, f1: 200, dur: 0.8, gain: 0.2, filter: 3000 });
+        this.noiseBurst(near, { dur: 0.9, f0: 1200, f1: 80, gain: 0.6, buffer: this.brown });
+        break;
+      case 'fire-limpet':
+        this.tone(near, { type: 'sine', f0: 220, f1: 110, dur: 0.14, gain: 0.5 });
+        this.noiseBurst(near, { dur: 0.1, f0: 1500, f1: 400, gain: 0.25 });
+        break;
+      case 'fire-sentry':
+        this.tone(near, { type: 'square', f0: 900, f1: 200, dur: 0.12, gain: 0.2, filter: 2500 });
+        break;
+      case 'fire-vbolt':
+        this.tone(near, { type: 'square', f0: 1100, f1: 250, dur: 0.12, gain: 0.25, filter: 3500 });
+        break;
+      case 'fire-vchain':
+        if (!this.throttle('vch' + (pos ? 'r' : 'l'), 60)) return;
+        this.noiseBurst(near, { dur: 0.08, f0: 4000, f1: 700, gain: 0.4, type: 'bandpass', q: 1 });
+        this.tone(near, { type: 'square', f0: 160, f1: 80, dur: 0.06, gain: 0.18 });
+        break;
+      case 'fire-vbomb':
+        this.tone(near, { type: 'sine', f0: 900, f1: 300, dur: 0.8, gain: 0.1 });
+        break;
+      case 'fire-vshell':
+        this.tone(near, { type: 'sine', f0: 100, f1: 35, dur: 0.6, gain: 0.9 });
+        this.noiseBurst(near, { dur: 0.35, f0: 1600, f1: 120, gain: 0.6, buffer: this.brown });
+        break;
+      case 'charge':
+        this.tone(near, { type: 'sawtooth', f0: 120, f1: 900, dur: 1.15, gain: 0.12, filter: 2000 });
+        break;
+      case 'stick':
+        this.tone(near, { type: 'square', f0: 2000, dur: 0.05, gain: 0.15 });
+        this.tone(near, { type: 'square', f0: 2000, dur: 0.05, gain: 0.15, t: 0.25 });
+        break;
+      case 'emp':
+        this.tone(near, { type: 'sawtooth', f0: 1500, f1: 60, dur: 0.6, gain: 0.3, filter: 4000 });
+        this.noiseBurst(near, { dur: 0.5, f0: 6000, f1: 800, gain: 0.3, type: 'bandpass', q: 3 });
+        break;
+      case 'lock':
+        if (!this.throttle('lock', 400)) return;
+        this.tone(this.ui, { type: 'square', f0: 1800, dur: 0.07, gain: 0.12 });
+        this.tone(this.ui, { type: 'square', f0: 1800, dur: 0.07, gain: 0.12, t: 0.12 });
+        this.tone(this.ui, { type: 'square', f0: 1800, dur: 0.07, gain: 0.12, t: 0.24 });
+        break;
+      case 'denied':
+        this.tone(this.ui, { type: 'square', f0: 220, dur: 0.15, gain: 0.12, filter: 1200 });
+        break;
+      case 'deploy':
+        this.tone(near, { type: 'triangle', f0: 300, f1: 900, dur: 0.35, gain: 0.25 });
+        this.noiseBurst(near, { dur: 0.25, f0: 1500, f1: 500, gain: 0.2 });
+        break;
+      case 'teleport':
+        this.tone(near, { type: 'sine', f0: 200, f1: 1600, dur: 0.4, gain: 0.3 });
+        this.tone(near, { type: 'sine', f0: 1600, f1: 400, dur: 0.3, gain: 0.15, t: 0.3 });
+        break;
+      case 'launch':
+        this.noiseBurst(near, { dur: 0.5, f0: 300, f1: 3000, gain: 0.5, type: 'bandpass', q: 1.5 });
+        this.tone(near, { type: 'sine', f0: 100, f1: 400, dur: 0.35, gain: 0.4 });
+        break;
+      case 'mine-leap':
+        this.tone(near, { type: 'sine', f0: 400, f1: 1200, dur: 0.2, gain: 0.3 });
+        break;
+      case 'ab-blink':
+        this.noiseBurst(near, { dur: 0.3, f0: 600, f1: 3000, gain: 0.35, type: 'bandpass', q: 2 });
+        break;
+      case 'ab-on':
+        this.tone(near, { type: 'triangle', f0: 400, f1: 1200, dur: 0.3, gain: 0.25 });
+        this.tone(near, { type: 'sine', f0: 800, f1: 1600, dur: 0.25, gain: 0.12, t: 0.08 });
+        break;
+      case 'ab-off':
+        this.tone(near, { type: 'triangle', f0: 1000, f1: 300, dur: 0.25, gain: 0.18 });
+        break;
+      case 'dome':
+        this.tone(near, { type: 'sine', f0: 180, f1: 360, dur: 0.8, gain: 0.35 });
+        this.noiseBurst(near, { dur: 0.6, f0: 3000, f1: 1000, gain: 0.15, type: 'bandpass', q: 2 });
+        break;
+      case 'absorb':
+        this.tone(near, { type: 'sine', f0: 900, f1: 400, dur: 0.15, gain: 0.2 });
+        break;
+      case 'vspawn':
+        this.tone(near, { type: 'sawtooth', f0: 80, f1: 300, dur: 1.0, gain: 0.25, filter: 900 });
+        this.noiseBurst(near, { dur: 0.8, f0: 400, f1: 2000, gain: 0.25, type: 'bandpass', q: 1 });
+        break;
+      case 'venter':
+        this.tone(near, { type: 'square', f0: 500, f1: 800, dur: 0.1, gain: 0.12, filter: 2000 });
+        this.noiseBurst(near, { dur: 0.3, f0: 2000, f1: 600, gain: 0.15 });
+        break;
+      case 'vcrash':
+        this.noiseBurst(near, { dur: 0.4 + intensity * 0.4, f0: 1500, f1: 100, gain: 0.5 + intensity * 0.4, buffer: this.brown });
+        this.tone(near, { type: 'square', f0: 300, f1: 60, dur: 0.3, gain: 0.25 * intensity, filter: 1200 });
         break;
       default:
         break;

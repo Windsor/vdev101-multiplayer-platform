@@ -176,7 +176,13 @@ export function buildArmor(armorId, team) {
     light: { s: 0.9, chest: [0.62, 0.55, 0.36], hip: [0.48, 0.22, 0.3], leg: 0.82, legW: 0.17, arm: 0.66, armW: 0.14, head: 0.26, pack: [0.42, 0.5, 0.2], shoulder: 0.12 },
     medium: { s: 1.0, chest: [0.78, 0.6, 0.44], hip: [0.56, 0.24, 0.36], leg: 0.88, legW: 0.21, arm: 0.7, armW: 0.18, head: 0.27, pack: [0.55, 0.62, 0.28], shoulder: 0.2 },
     heavy: { s: 1.1, chest: [1.05, 0.72, 0.62], hip: [0.74, 0.28, 0.46], leg: 0.94, legW: 0.28, arm: 0.74, armW: 0.25, head: 0.28, pack: [0.75, 0.75, 0.38], shoulder: 0.32 },
-  }[armorId];
+    scout: { s: 0.85, chest: [0.54, 0.52, 0.32], hip: [0.44, 0.2, 0.28], leg: 0.8, legW: 0.15, arm: 0.64, armW: 0.12, head: 0.25, pack: [0.34, 0.42, 0.16], shoulder: 0.08 },
+    engineer: { s: 0.95, chest: [0.72, 0.58, 0.42], hip: [0.52, 0.23, 0.34], leg: 0.84, legW: 0.19, arm: 0.68, armW: 0.16, head: 0.27, pack: [0.62, 0.66, 0.34], shoulder: 0.15 },
+    assault: { s: 1.02, chest: [0.86, 0.62, 0.48], hip: [0.6, 0.25, 0.38], leg: 0.9, legW: 0.22, arm: 0.72, armW: 0.2, head: 0.27, pack: [0.6, 0.64, 0.3], shoulder: 0.26 },
+    warden: { s: 1.08, chest: [1.0, 0.7, 0.58], hip: [0.7, 0.27, 0.44], leg: 0.93, legW: 0.27, arm: 0.73, armW: 0.24, head: 0.28, pack: [0.7, 0.72, 0.36], shoulder: 0.3 },
+    titan: { s: 1.2, chest: [1.2, 0.8, 0.74], hip: [0.86, 0.3, 0.54], leg: 0.98, legW: 0.33, arm: 0.78, armW: 0.3, head: 0.28, pack: [0.9, 0.82, 0.44], shoulder: 0.4 },
+  }[armorId] || null;
+  if (!P) return buildArmor('medium', team);
 
   const root = new THREE.Group();
   const hips = new THREE.Group();
@@ -205,10 +211,11 @@ export function buildArmor(armorId, team) {
   const head = new THREE.Group();
   head.position.y = P.chest[1] + 0.12;
   torso.add(head);
-  if (armorId === 'heavy') {
+  if (armorId === 'heavy' || armorId === 'warden' || armorId === 'titan') {
     head.add(box(P.head * 1.3, P.head * 1.0, P.head * 1.2, plate, 0, P.head * 0.45, 0));
     head.add(box(P.head * 1.1, P.head * 0.18, 0.05, visor, 0, P.head * 0.55, -P.head * 0.62));
-  } else if (armorId === 'medium') {
+    if (armorId === 'titan') head.add(box(P.head * 0.2, P.head * 0.5, P.head * 1.1, accent, 0, P.head * 1.05, 0));
+  } else if (armorId === 'medium' || armorId === 'engineer' || armorId === 'assault') {
     head.add(box(P.head, P.head * 1.15, P.head * 1.1, plate, 0, P.head * 0.55, 0));
     head.add(box(P.head * 0.9, P.head * 0.28, 0.05, visor, 0, P.head * 0.65, -P.head * 0.57));
     head.add(box(0.04, P.head * 0.6, P.head * 0.9, accent, 0, P.head * 1.15, 0));
@@ -288,13 +295,55 @@ export function buildArmor(armorId, team) {
   armR.userData.elbow.add(gun);
   gun.position.set(-P.armW * 0.2, -P.arm * 0.5, -0.12);
 
+  // frame-specific hardware
+  const hazard = new THREE.MeshStandardMaterial({ map: hazardTexture(), roughness: 0.6 });
+  if (armorId === 'scout') {
+    // long sensor whip and slim fins on the pack
+    head.add(box(0.015, P.head * 1.6, 0.015, accent, -P.head * 0.3, P.head * 1.4, 0.1));
+    for (const sx of [-1, 1]) pack.add(box(0.02, P.pack[1] * 0.8, P.pack[2] * 1.6, plate, sx * P.pack[0] * 0.55, 0, 0.05));
+  } else if (armorId === 'engineer') {
+    // tool crane over the shoulder and a hazard-striped tool case
+    const crane = new THREE.Group();
+    crane.position.set(P.pack[0] * 0.35, P.pack[1] * 0.45, 0);
+    crane.add(box(0.05, 0.5, 0.05, dark, 0, 0.25, 0));
+    const jib = box(0.04, 0.04, 0.5, dark, 0, 0.5, -0.22);
+    crane.add(jib);
+    crane.add(new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), glowMat(0x6aff9c))).position.set(0, 0.47, -0.48);
+    pack.add(crane);
+    pack.add(box(P.pack[0] * 1.02, P.pack[1] * 0.22, P.pack[2] * 1.05, hazard, 0, -P.pack[1] * 0.3, 0));
+  } else if (armorId === 'assault') {
+    // swept pauldrons and chest vents
+    for (const sx of [-1, 1]) {
+      const fin = box(0.06, 0.32, P.chest[2] * 0.7, accent, sx * (P.chest[0] * 0.5 + 0.2), P.chest[1] + 0.2, 0.05);
+      fin.rotation.z = sx * -0.5;
+      torso.add(fin);
+      torso.add(box(0.14, 0.04, 0.02, dark, sx * P.chest[0] * 0.24, P.chest[1] * 0.35, -P.chest[2] * 0.5 - 0.01));
+      torso.add(box(0.14, 0.04, 0.02, dark, sx * P.chest[0] * 0.24, P.chest[1] * 0.25, -P.chest[2] * 0.5 - 0.01));
+    }
+  } else if (armorId === 'warden') {
+    // tower shield on the left forearm
+    const shield = box(0.06, P.arm * 0.95, 0.62, plate, -P.armW * 0.75, -P.arm * 0.3, 0);
+    armL.userData.elbow.add(shield);
+    armL.userData.elbow.add(box(0.07, P.arm * 0.6, 0.08, accent, -P.armW * 0.8, -P.arm * 0.3, 0));
+  } else if (armorId === 'titan') {
+    // shoulder missile pods and a thick collar
+    for (const sx of [-1, 1]) {
+      const pod = box(0.32, 0.28, 0.5, dark, sx * (P.chest[0] * 0.5 + 0.12), P.chest[1] + 0.34, 0.06);
+      torso.add(pod);
+      for (let i = 0; i < 4; i++) {
+        torso.add(box(0.07, 0.07, 0.02, glowMat(0xffb040), sx * (P.chest[0] * 0.5 + 0.12) + ((i % 2) - 0.5) * 0.12, P.chest[1] + 0.34 + (Math.floor(i / 2) - 0.5) * 0.12, -0.2));
+      }
+    }
+    torso.add(box(P.chest[0] * 0.8, 0.14, P.chest[2] * 0.9, plate, 0, P.chest[1] + 0.1, 0));
+  }
+
   root.traverse((o) => {
     if (o.isMesh) {
       o.castShadow = true;
       o.receiveShadow = false;
     }
   });
-  const scale = { light: 0.98, medium: 1.0, heavy: 1.0 }[armorId];
+  const scale = { light: 0.98, medium: 1.0, heavy: 1.0, scout: 0.98, engineer: 1.0, assault: 1.0, warden: 1.0, titan: 1.12 }[armorId];
   root.scale.setScalar(scale);
   return { root, parts: { hips, torso, head, armL, armR, legL, legR, gun, nozzles, flagMount, pack }, mats: { plate, accent, visor } };
 }
@@ -407,6 +456,105 @@ export function buildWeapon(id) {
       add(new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), glowMat(0x6aff9c))).position.set(0, 0.05, -0.4);
       add(box(0.06, 0.15, 0.08, dark, 0, -0.08, 0.02));
       muzzle.position.set(0, 0.05, -0.42);
+      break;
+    }
+    case 'scatter': {
+      add(box(0.13, 0.14, 0.34, dark, 0, 0.03, -0.08));
+      for (const sx of [-0.045, 0.045]) add(cyl(0.04, 0.04, 0.46, 10, metal, sx, 0.06, -0.38)).rotation.x = Math.PI / 2;
+      add(box(0.14, 0.05, 0.16, glowMat(0xffd0a0), 0, -0.01, -0.3));
+      add(box(0.06, 0.16, 0.08, dark, 0, -0.08, 0.02));
+      muzzle.position.set(0, 0.06, -0.62);
+      break;
+    }
+    case 'seeker': {
+      add(box(0.24, 0.24, 0.5, dark, 0, 0.07, -0.12));
+      for (let i = 0; i < 4; i++) add(cyl(0.05, 0.05, 0.04, 10, glowMat(0xffb040), ((i % 2) - 0.5) * 0.11, 0.07 + (Math.floor(i / 2) - 0.5) * 0.11, -0.38)).rotation.x = Math.PI / 2;
+      add(box(0.06, 0.12, 0.2, metal, 0.15, 0.12, -0.05));
+      add(box(0.07, 0.17, 0.09, dark, 0, -0.1, 0.04));
+      muzzle.position.set(0, 0.07, -0.42);
+      break;
+    }
+    case 'flamer': {
+      add(box(0.12, 0.13, 0.32, dark, 0, 0.03, -0.06));
+      add(cyl(0.035, 0.05, 0.36, 10, metal, 0, 0.05, -0.38)).rotation.x = Math.PI / 2;
+      add(cyl(0.08, 0.08, 0.28, 12, new THREE.MeshStandardMaterial({ color: 0xa04020, roughness: 0.5, metalness: 0.4 }), 0, -0.04, -0.1)).rotation.x = Math.PI / 2;
+      add(new THREE.Mesh(new THREE.SphereGeometry(0.02, 6, 4), glowMat(0x4aa0ff))).position.set(0, 0.03, -0.57);
+      add(box(0.06, 0.16, 0.08, dark, 0, -0.1, 0.03));
+      muzzle.position.set(0, 0.05, -0.58);
+      break;
+    }
+    case 'arc': {
+      add(box(0.11, 0.13, 0.32, dark, 0, 0.03, -0.08));
+      for (const sx of [-0.05, 0.05]) add(box(0.025, 0.025, 0.34, metal, sx, 0.05, -0.36));
+      for (let i = 0; i < 3; i++) add(new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.01, 6, 12), glowMat(0x9ad8ff))).position.set(0, 0.05, -0.26 - i * 0.1);
+      add(box(0.06, 0.16, 0.08, dark, 0, -0.08, 0.02));
+      muzzle.position.set(0, 0.05, -0.55);
+      break;
+    }
+    case 'siphon': {
+      add(box(0.11, 0.12, 0.3, dark, 0, 0.03, -0.08));
+      add(cyl(0.08, 0.03, 0.22, 10, metal, 0, 0.05, -0.32)).rotation.x = Math.PI / 2;
+      add(new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.015, 6, 14), glowMat(0xc27aff))).position.set(0, 0.05, -0.22);
+      add(box(0.06, 0.15, 0.08, dark, 0, -0.08, 0.02));
+      muzzle.position.set(0, 0.05, -0.45);
+      break;
+    }
+    case 'needle': {
+      add(box(0.08, 0.11, 0.44, dark, 0, 0.03, -0.1));
+      add(cyl(0.018, 0.018, 0.6, 6, metal, 0, 0.05, -0.55)).rotation.x = Math.PI / 2;
+      add(box(0.03, 0.03, 0.5, glowMat(0xaaf0ff), 0, 0.1, -0.32));
+      add(box(0.06, 0.15, 0.08, dark, 0, -0.08, 0.04));
+      add(box(0.07, 0.09, 0.2, dark, 0, 0.0, 0.18));
+      muzzle.position.set(0, 0.05, -0.86);
+      break;
+    }
+    case 'breacher': {
+      add(box(0.18, 0.18, 0.46, dark, 0, 0.05, -0.12));
+      for (const sx of [-0.05, 0.05]) {
+        add(cyl(0.05, 0.05, 0.5, 10, metal, sx, 0.08, -0.34)).rotation.x = Math.PI / 2;
+        add(cyl(0.052, 0.052, 0.03, 10, glowMat(0xff6a3a), sx, 0.08, -0.6)).rotation.x = Math.PI / 2;
+      }
+      add(box(0.07, 0.17, 0.09, dark, 0, -0.1, 0.04));
+      muzzle.position.set(0, 0.08, -0.62);
+      break;
+    }
+    case 'hailstorm': {
+      add(box(0.22, 0.22, 0.42, dark, 0, 0.05, -0.06));
+      add(cyl(0.16, 0.17, 0.5, 8, metal, 0, 0.1, -0.36)).rotation.x = Math.PI / 2;
+      add(cyl(0.165, 0.165, 0.05, 8, glowMat(0xffe36a), 0, 0.1, -0.62)).rotation.x = Math.PI / 2;
+      add(box(0.07, 0.18, 0.09, dark, 0, -0.1, 0.04));
+      muzzle.position.set(0, 0.1, -0.66);
+      break;
+    }
+    case 'static': {
+      add(box(0.14, 0.15, 0.36, dark, 0, 0.03, -0.08));
+      add(cyl(0.06, 0.06, 0.34, 12, metal, 0, 0.05, -0.36)).rotation.x = Math.PI / 2;
+      for (const sx of [-1, 1]) add(box(0.02, 0.12, 0.26, glowMat(0x6ab8ff), sx * 0.09, 0.05, -0.36));
+      add(box(0.06, 0.16, 0.08, dark, 0, -0.08, 0.03));
+      muzzle.position.set(0, 0.05, -0.55);
+      break;
+    }
+    case 'sunhammer': {
+      add(box(0.28, 0.26, 0.6, dark, 0, 0.06, -0.12));
+      add(cyl(0.2, 0.24, 0.5, 16, metal, 0, 0.1, -0.5)).rotation.x = Math.PI / 2;
+      spinner = new THREE.Group();
+      spinner.position.set(0, 0.1, -0.5);
+      for (let i = 0; i < 3; i++) {
+        const r = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.025, 6, 20), glowMat(0xfff0a0));
+        r.position.z = (i - 1) * 0.15;
+        spinner.add(r);
+      }
+      add(spinner);
+      add(box(0.08, 0.2, 0.1, dark, 0, -0.12, 0.04));
+      muzzle.position.set(0, 0.1, -0.8);
+      break;
+    }
+    case 'limpet': {
+      add(box(0.12, 0.13, 0.3, dark, 0, 0.03, -0.08));
+      add(cyl(0.07, 0.07, 0.3, 8, metal, 0, 0.05, -0.3)).rotation.x = Math.PI / 2;
+      add(cyl(0.072, 0.072, 0.03, 8, glowMat(0xff4a6a), 0, 0.05, -0.44)).rotation.x = Math.PI / 2;
+      add(box(0.06, 0.15, 0.08, dark, 0, -0.08, 0.02));
+      muzzle.position.set(0, 0.05, -0.48);
       break;
     }
     default:
@@ -569,4 +717,337 @@ export function updateFlagCloth(flag, t, speed = 0) {
   }
   pos.needsUpdate = true;
   flag.cloth.geometry.computeVertexNormals();
+}
+
+// ------------------------------------------------------------ deployables
+function teamMats(team) {
+  const tc = teamColor(team);
+  return {
+    tc,
+    metal: new THREE.MeshStandardMaterial({ color: 0x555b63, roughness: 0.45, metalness: 0.75 }),
+    dark: new THREE.MeshStandardMaterial({ color: 0x24282d, roughness: 0.6, metalness: 0.5 }),
+    glow: new THREE.MeshStandardMaterial({ color: 0x000000, emissive: tc, emissiveIntensity: 2 }),
+  };
+}
+
+/**
+ * Build a deployable or vehicle-bay model. `info` is the structure record
+ * from the server (type, team, wall bounds for walls, yaw). Returns
+ * { root, yawG?, pitchG?, spin?, glowMat?, field? }.
+ */
+export function buildDeployable(info) {
+  const { tc, metal, dark, glow } = teamMats(info.team);
+  const g = new THREE.Group();
+  const out = { root: g, glowMat: glow };
+  switch (info.type) {
+    case 'sentry': {
+      g.add(cyl(0.45, 0.6, 0.35, 10, dark, 0, 0.17, 0));
+      for (let i = 0; i < 3; i++) {
+        const leg = box(0.08, 0.08, 0.7, metal, 0, 0.08, 0);
+        leg.rotation.y = (i / 3) * Math.PI * 2;
+        leg.translateZ(0.45);
+        g.add(leg);
+      }
+      const yawG = new THREE.Group();
+      yawG.position.y = 0.75;
+      g.add(yawG);
+      yawG.add(box(0.6, 0.35, 0.55, metal, 0, 0, 0));
+      const pitchG = new THREE.Group();
+      pitchG.position.y = 0.05;
+      yawG.add(pitchG);
+      const b = cyl(0.05, 0.06, 0.8, 8, dark, 0, 0, -0.5);
+      b.rotation.x = Math.PI / 2;
+      pitchG.add(b);
+      pitchG.add(box(0.3, 0.08, 0.06, glow, 0, 0.12, -0.28));
+      Object.assign(out, { yawG, pitchG });
+      break;
+    }
+    case 'nest': {
+      g.add(box(1.2, 0.5, 1.2, dark, 0, 0.25, 0));
+      const yawG = new THREE.Group();
+      yawG.position.y = 0.9;
+      g.add(yawG);
+      yawG.add(cyl(0.3, 0.4, 0.3, 10, metal, 0, -0.2, 0));
+      const pitchG = new THREE.Group();
+      yawG.add(pitchG);
+      pitchG.add(box(1.0, 0.6, 0.7, metal, 0, 0.15, 0));
+      for (let i = 0; i < 6; i++) {
+        const t = cyl(0.08, 0.08, 0.04, 8, new THREE.MeshStandardMaterial({ color: 0, emissive: 0xffb040, emissiveIntensity: 2 }), (i % 3 - 1) * 0.28, 0.02 + Math.floor(i / 3) * 0.26, -0.36);
+        t.rotation.x = Math.PI / 2;
+        pitchG.add(t);
+      }
+      Object.assign(out, { yawG, pitchG });
+      break;
+    }
+    case 'depot': {
+      g.add(box(1.6, 0.18, 1.6, metal, 0, 0.09, 0));
+      const pad = box(1.25, 0.03, 1.25, glow, 0, 0.2, 0);
+      g.add(pad);
+      g.add(box(0.3, 1.1, 0.3, dark, 0.65, 0.6, 0.65));
+      g.add(box(0.36, 0.2, 0.36, glow, 0.65, 1.2, 0.65));
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.03, 6, 20), new THREE.MeshBasicMaterial({ color: tc, transparent: true, opacity: 0.6 }));
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 0.6;
+      g.add(ring);
+      out.spin = ring;
+      break;
+    }
+    case 'watcher': {
+      g.add(cyl(0.3, 0.38, 0.2, 8, dark, 0, 0.1, 0));
+      g.add(cyl(0.06, 0.08, 2.8, 6, metal, 0, 1.5, 0));
+      const eye = new THREE.Group();
+      eye.position.y = 3.0;
+      g.add(eye);
+      eye.add(new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), dark));
+      eye.add(box(0.06, 0.06, 0.25, glow, 0, 0, -0.18));
+      out.spin = eye;
+      break;
+    }
+    case 'hush': {
+      g.add(cyl(0.4, 0.45, 0.25, 8, dark, 0, 0.12, 0));
+      g.add(cyl(0.12, 0.16, 1.3, 8, metal, 0, 0.9, 0));
+      const rings = new THREE.Group();
+      rings.position.y = 1.0;
+      for (let i = 0; i < 3; i++) {
+        const r = new THREE.Mesh(new THREE.TorusGeometry(0.35 - i * 0.07, 0.025, 6, 16), glow);
+        r.rotation.x = Math.PI / 2;
+        r.position.y = i * 0.3;
+        rings.add(r);
+      }
+      g.add(rings);
+      out.spin = rings;
+      break;
+    }
+    case 'barrier':
+    case 'blastwall': {
+      // wall bounds are world-space; the root sits at info.pos so build relative to it
+      const w = info.wall;
+      const sx = w.max[0] - w.min[0];
+      const sy = w.max[1] - w.min[1];
+      const sz = w.max[2] - w.min[2];
+      const cx = (w.max[0] + w.min[0]) / 2 - info.pos[0];
+      const cy = (w.max[1] + w.min[1]) / 2 - info.pos[1];
+      const cz = (w.max[2] + w.min[2]) / 2 - info.pos[2];
+      const alongX = sx > sz;
+      if (info.type === 'barrier') {
+        const mat = new THREE.MeshBasicMaterial({ color: tc, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+        const f = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
+        f.position.set(cx, cy, cz);
+        g.add(f);
+        out.field = f;
+        out.fieldMat = mat;
+        for (const e of [-1, 1]) {
+          const post = box(alongX ? 0.25 : 0.5, sy + 0.2, alongX ? 0.5 : 0.25, metal, cx + (alongX ? e * sx * 0.5 : 0), cy, cz + (alongX ? 0 : e * sz * 0.5));
+          g.add(post);
+          g.add(box(alongX ? 0.27 : 0.12, 0.12, alongX ? 0.12 : 0.27, glow, cx + (alongX ? e * sx * 0.5 : 0), cy + sy * 0.45, cz + (alongX ? 0 : e * sz * 0.5)));
+        }
+      } else {
+        const mat = new THREE.MeshStandardMaterial({ map: panelTexture(), color: 0x9aa0a8, roughness: 0.6, metalness: 0.6 });
+        const wall = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
+        wall.position.set(cx, cy, cz);
+        wall.castShadow = wall.receiveShadow = true;
+        g.add(wall);
+        g.add(box(alongX ? sx * 1.01 : sz * 1.3, 0.12, alongX ? sz * 1.3 : sx * 1.01, glow, cx, cy + sy * 0.38, cz));
+        g.add(box(alongX ? sx * 1.02 : sz * 1.6, 0.4, alongX ? sz * 1.6 : sx * 1.02, dark, cx, cy - sy * 0.5 + 0.2, cz));
+      }
+      break;
+    }
+    case 'relay': {
+      g.add(cyl(1.1, 1.2, 0.2, 20, metal, 0, 0.1, 0));
+      const pad = cyl(0.85, 0.85, 0.03, 20, glow, 0, 0.22, 0);
+      g.add(pad);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.9, 0.04, 6, 24), new THREE.MeshBasicMaterial({ color: 0xc8a0ff, transparent: true, opacity: 0.7 }));
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 0.6;
+      g.add(ring);
+      out.spin = ring;
+      out.relayRing = ring;
+      break;
+    }
+    case 'launch': {
+      g.add(box(2.4, 0.3, 2.4, dark, 0, 0.15, 0));
+      const hz = new THREE.MeshStandardMaterial({ map: hazardTexture(), roughness: 0.6 });
+      for (const e of [-1, 1]) {
+        g.add(box(2.42, 0.05, 0.25, hz, 0, 0.3, e * 1.1));
+        g.add(box(0.25, 0.05, 2.42, hz, e * 1.1, 0.3, 0));
+      }
+      for (let i = 0; i < 3; i++) {
+        const a = box(0.55, 0.03, 0.12, glow, 0, 0.33, 0.4 - i * 0.4);
+        a.rotation.y = 0;
+        g.add(a);
+      }
+      break;
+    }
+    case 'rally': {
+      g.add(cyl(0.4, 0.5, 0.25, 8, dark, 0, 0.12, 0));
+      g.add(cyl(0.05, 0.05, 2.3, 6, metal, 0, 1.3, 0));
+      const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.22), glow);
+      beacon.position.y = 2.55;
+      g.add(beacon);
+      const l = new THREE.PointLight(tc, 20, 10, 2);
+      l.position.y = 2.5;
+      g.add(l);
+      out.spin = beacon;
+      break;
+    }
+    case 'vbay': {
+      // terminal kiosk; the pad itself is a world box drawn with the base
+      g.add(box(1.2, 0.2, 1.0, dark, 0, 0.1, 0));
+      g.add(box(0.8, 1.4, 0.5, metal, 0, 0.9, 0));
+      const screen = box(0.62, 0.42, 0.04, glow, 0, 1.25, -0.27);
+      g.add(screen);
+      out.spin = null;
+      break;
+    }
+    default:
+      g.add(box(1, 1, 1, metal, 0, 0.5, 0));
+  }
+  g.traverse((o) => {
+    if (o.isMesh && !o.material.transparent) o.castShadow = true;
+  });
+  return out;
+}
+
+/** Pad marking for the vehicle bay, drawn flat at the pad centre. */
+export function buildVehiclePad(team) {
+  const { tc } = teamMats(team);
+  const g = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial({ color: tc, transparent: true, opacity: 0.5, depthWrite: false });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(3.6, 4.0, 40), mat);
+  ring.rotation.x = -Math.PI / 2;
+  g.add(ring);
+  const bar = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 5), mat);
+  bar.rotation.x = -Math.PI / 2;
+  g.add(bar);
+  const bar2 = bar.clone();
+  bar2.rotation.z = Math.PI / 2;
+  g.add(bar2);
+  return { root: g, mat };
+}
+
+// --------------------------------------------------------------- vehicles
+/**
+ * Vehicle hull pointing down -Z, origin at the hull centre. Returns
+ * { root, body, thrusters[] (Object3D, local exhaust points), turretYaw?, turretPitch?, glowMat }.
+ */
+export function buildVehicle(kind, team) {
+  const { tc, metal, dark, glow } = teamMats(team);
+  const hullMat = new THREE.MeshStandardMaterial({ color: tc.clone().lerp(new THREE.Color(0x8a9098), 0.6), roughness: 0.45, metalness: 0.6, map: panelTexture() });
+  const canopy = new THREE.MeshStandardMaterial({ color: 0x0c1218, roughness: 0.1, metalness: 0.9, emissive: tc.clone().multiplyScalar(0.2) });
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  root.add(body);
+  const thrusters = [];
+  const out = { root, body, thrusters, glowMat: glow };
+  const thr = (x, y, z) => {
+    const o = new THREE.Object3D();
+    o.position.set(x, y, z);
+    body.add(o);
+    thrusters.push(o);
+    const n = cyl(0.18, 0.26, 0.4, 10, dark, x, y, z - 0.15);
+    n.rotation.x = Math.PI / 2;
+    body.add(n);
+  };
+  switch (kind) {
+    case 'gnat': {
+      const nose = new THREE.Mesh(new THREE.ConeGeometry(0.55, 2.4, 8), hullMat);
+      nose.rotation.x = -Math.PI / 2;
+      nose.position.set(0, 0, -2.3);
+      body.add(nose);
+      body.add(box(1.1, 0.8, 2.6, hullMat, 0, 0, 0.2));
+      const c = new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 8), canopy);
+      c.scale.set(0.9, 0.7, 1.6);
+      c.position.set(0, 0.45, -0.7);
+      body.add(c);
+      for (const sx of [-1, 1]) {
+        const wing = box(2.2, 0.1, 1.2, hullMat, sx * 1.5, -0.1, 0.5);
+        wing.rotation.z = sx * -0.12;
+        body.add(wing);
+        body.add(box(0.1, 0.12, 1.25, glow, sx * 2.55, -0.2, 0.5));
+        body.add(box(0.12, 0.12, 1.4, metal, sx * 0.95, -0.15, -2.2));
+      }
+      body.add(box(0.1, 0.7, 0.9, hullMat, 0, 0.55, 1.2));
+      thr(-0.35, 0, 1.6);
+      thr(0.35, 0, 1.6);
+      break;
+    }
+    case 'talon': {
+      body.add(box(1.8, 1.2, 5.5, hullMat, 0, 0, 0));
+      const nose = new THREE.Mesh(new THREE.ConeGeometry(0.9, 2.2, 8), hullMat);
+      nose.rotation.x = -Math.PI / 2;
+      nose.scale.set(1, 0.7, 1);
+      nose.position.set(0, -0.1, -3.8);
+      body.add(nose);
+      const c = new THREE.Mesh(new THREE.SphereGeometry(0.6, 12, 8), canopy);
+      c.scale.set(1, 0.7, 2);
+      c.position.set(0, 0.6, -1.6);
+      body.add(c);
+      body.add(box(1.0, 0.6, 1.0, canopy, 0, -0.75, 0.6)); // bombsight blister
+      for (const sx of [-1, 1]) {
+        const wing = box(3.2, 0.16, 2.0, hullMat, sx * 2.4, 0.1, 0.8);
+        wing.rotation.z = sx * 0.08;
+        body.add(wing);
+        body.add(box(0.14, 0.14, 2.05, glow, sx * 4.0, 0.15, 0.8));
+        const pod = cyl(0.4, 0.4, 1.8, 10, dark, sx * 2.0, -0.1, 1.0);
+        pod.rotation.x = Math.PI / 2;
+        body.add(pod);
+        body.add(box(0.12, 1.1, 1.0, hullMat, sx * 0.7, 0.9, 2.4));
+      }
+      body.add(cyl(0.1, 0.12, 1.4, 8, metal, 0, -0.6, -4.2)).rotation.x = Math.PI / 2;
+      thr(-2.0, -0.1, 2.0);
+      thr(2.0, -0.1, 2.0);
+      break;
+    }
+    case 'ferry': {
+      body.add(box(2.6, 2.0, 7.0, hullMat, 0, 0, 0.3));
+      const nose = box(2.2, 1.4, 1.8, hullMat, 0, 0.1, -3.8);
+      nose.rotation.x = 0.25;
+      body.add(nose);
+      body.add(box(2.0, 0.7, 0.1, canopy, 0, 0.55, -4.6));
+      for (const sx of [-1, 1]) {
+        body.add(box(0.05, 0.6, 3.5, canopy, sx * 1.31, 0.3, 0.6)); // windows
+        const pod = cyl(0.6, 0.6, 2.4, 12, dark, sx * 2.2, 0.4, 0.5);
+        pod.rotation.x = Math.PI / 2;
+        body.add(pod);
+        body.add(box(1.0, 0.18, 1.2, hullMat, sx * 1.6, 0.4, 0.5));
+        body.add(cyl(0.62, 0.62, 0.1, 12, glow, sx * 2.2, 0.4, -0.7)).rotation.x = Math.PI / 2;
+      }
+      body.add(box(2.7, 0.15, 7.1, glow, 0, -0.9, 0.3));
+      thr(-2.2, 0.4, 1.8);
+      thr(2.2, 0.4, 1.8);
+      break;
+    }
+    case 'crawler': {
+      body.add(box(3.4, 1.0, 6.0, hullMat, 0, -0.1, 0));
+      const front = box(3.2, 0.7, 1.4, hullMat, 0, -0.1, -3.3);
+      front.rotation.x = -0.4;
+      body.add(front);
+      for (const sx of [-1, 1]) {
+        body.add(box(0.6, 0.7, 6.4, dark, sx * 1.8, -0.4, 0));
+        body.add(box(0.62, 0.1, 6.0, glow, sx * 1.8, -0.8, 0));
+      }
+      body.add(box(1.0, 0.4, 0.8, canopy, 0, 0.5, -2.0));
+      const turretYaw = new THREE.Group();
+      turretYaw.position.set(0, 0.6, 0.4);
+      body.add(turretYaw);
+      turretYaw.add(cyl(1.1, 1.3, 0.6, 12, metal, 0, 0.3, 0));
+      const turretPitch = new THREE.Group();
+      turretPitch.position.y = 0.4;
+      turretYaw.add(turretPitch);
+      const barrel = cyl(0.14, 0.18, 2.8, 10, dark, 0, 0, -1.6);
+      barrel.rotation.x = Math.PI / 2;
+      turretPitch.add(barrel);
+      turretPitch.add(box(0.6, 0.12, 0.08, glow, 0, 0.3, -0.9));
+      Object.assign(out, { turretYaw, turretPitch });
+      thr(-1.0, -0.2, 3.1);
+      thr(1.0, -0.2, 3.1);
+      break;
+    }
+    default:
+      body.add(box(2, 1, 4, hullMat));
+  }
+  root.traverse((o) => {
+    if (o.isMesh) o.castShadow = true;
+  });
+  return out;
 }

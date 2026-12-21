@@ -277,6 +277,13 @@ function generateMap(mapId) {
       id: sid++, type: 'sensor', team: b.team,
       pos: toWorld(b, -11, 8, 0), facing: b.facing,
     });
+    // vehicle bay: terminal beside the bunker with a launch pad next to it
+    addLocalBox(b, [-11, -0.4, -43, -1, 0.12, -33, 'pad'], 'vpad');
+    structures.push({
+      id: sid++, type: 'vbay', team: b.team,
+      pos: toWorld(b, -6, 0, -30), facing: b.facing,
+      pad: toWorld(b, -6, 0.12, -38),
+    });
 
     flags.push({ team: b.team, pos: toWorld(b, 42, 2.5, 0) });
 
@@ -294,6 +301,7 @@ function generateMap(mapId) {
       backOut: toWorld(b, -22, 0.5, 0),
       roof: toWorld(b, 0, 8.2, 0),
       flag: toWorld(b, 42, 2.5, 0),
+      vbay: toWorld(b, -6, 0.3, -30),
       center: [b.x, b.y, b.z],
     };
   }

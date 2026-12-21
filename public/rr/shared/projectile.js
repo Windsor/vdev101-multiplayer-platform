@@ -17,9 +17,7 @@
   'use strict';
 
   function weaponDef(id) {
-    if (id === 'grenade') return defs.GRENADE;
-    if (id === 'mine') return defs.MINE;
-    return defs.WEAPONS[id];
+    return defs.WEAPONS[id] || defs.GRENADES[id] || defs.MINES[id];
   }
 
   function makeProjectile(id, wid, owner, team, pos, vel) {
@@ -37,7 +35,37 @@
       bounces: w.bounces || 0,
       resting: false,
       dead: false,
+      stuck: false, // sticky charges: true once attached
+      stuckAge: 0,
+      stuckTo: null, // player / vehicle id when stuck to something that moves
+      home: null, // homing target point [x,y,z], refreshed by the owner each tick
     };
+  }
+
+  /** Turn a homing projectile's velocity toward p.home by at most turn*dt radians. */
+  function steer(p, turn, dt) {
+    const sp = Math.sqrt(p.vx * p.vx + p.vy * p.vy + p.vz * p.vz);
+    if (sp < 1e-3) return;
+    let tx = p.home[0] - p.x;
+    let ty = p.home[1] - p.y;
+    let tz = p.home[2] - p.z;
+    const tl = Math.sqrt(tx * tx + ty * ty + tz * tz);
+    if (tl < 1e-3) return;
+    tx /= tl; ty /= tl; tz /= tl;
+    const cx = p.vx / sp;
+    const cy = p.vy / sp;
+    const cz = p.vz / sp;
+    const dot = Math.max(-1, Math.min(1, cx * tx + cy * ty + cz * tz));
+    const ang = Math.acos(dot);
+    const max = turn * dt;
+    const k = ang <= max || ang < 1e-4 ? 1 : max / ang;
+    let nx = cx + (tx - cx) * k;
+    let ny = cy + (ty - cy) * k;
+    let nz = cz + (tz - cz) * k;
+    const nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+    p.vx = (nx / nl) * sp;
+    p.vy = (ny / nl) * sp;
+    p.vz = (nz / nl) * sp;
   }
 
   /**
@@ -55,19 +83,25 @@
     if (w.kind === 'bounce' && w.fuse && p.age >= w.fuse) {
       return { explode: true, point: [p.x, p.y, p.z], normal: [0, 1, 0] };
     }
+    if (w.kind === 'sticky' && p.stuck) {
+      p.stuckAge += dt;
+      if (p.stuckAge >= w.fuse) return { explode: true, point: [p.x, p.y, p.z], normal: p.stuckN || [0, 1, 0] };
+      return null;
+    }
     if (p.age >= w.life) {
-      if (w.kind === 'bounce' || w.kind === 'mine') {
+      if (w.kind === 'bounce' || w.kind === 'mine' || w.kind === 'sticky') {
         return { explode: true, point: [p.x, p.y, p.z], normal: [0, 1, 0] };
       }
       return { expire: true };
     }
     if (p.resting) return null;
 
+    if (w.homing && p.home) steer(p, w.homing.turn, dt);
     p.vy -= (w.gravity || 0) * dt;
     const nx = p.x + p.vx * dt;
     const ny = p.y + p.vy * dt;
     const nz = p.z + p.vz * dt;
-    const hit = world.raycast(p.x, p.y, p.z, nx, ny, nz, (w.size || 0) * 0.5);
+    const hit = world.raycast(p.x, p.y, p.z, nx, ny, nz, (w.size || 0) * 0.5, p.team);
     if (!hit) {
       p.x = nx; p.y = ny; p.z = nz;
       return null;
@@ -111,6 +145,17 @@
         p.resting = true;
         p.vx = p.vy = p.vz = 0;
       }
+      return null;
+    }
+
+    if (w.kind === 'sticky') {
+      p.x = pt[0] + n[0] * 0.08;
+      p.y = pt[1] + n[1] * 0.08;
+      p.z = pt[2] + n[2] * 0.08;
+      p.vx = p.vy = p.vz = 0;
+      p.stuck = true;
+      p.resting = true;
+      p.stuckN = n;
       return null;
     }
 
@@ -190,5 +235,20 @@
     return [ox / l, oy / l, oz / l];
   }
 
-  return { weaponDef, makeProjectile, stepProjectile, segPlayer, launchVelocity, applySpread };
+  /** Segment (a→b) vs sphere at c with radius r. Returns t in [0,1] or -1. */
+  function segSphere(ax, ay, az, bx, by, bz, cx, cy, cz, r) {
+    const dx = bx - ax, dy = by - ay, dz = bz - az;
+    const fx = ax - cx, fy = ay - cy, fz = az - cz;
+    const a = dx * dx + dy * dy + dz * dz;
+    const c = fx * fx + fy * fy + fz * fz - r * r;
+    if (c <= 0) return 0;
+    if (a < 1e-12) return -1;
+    const b = 2 * (fx * dx + fy * dy + fz * dz);
+    const disc = b * b - 4 * a * c;
+    if (disc < 0) return -1;
+    const t = (-b - Math.sqrt(disc)) / (2 * a);
+    return t >= 0 && t <= 1 ? t : -1;
+  }
+
+  return { weaponDef, makeProjectile, stepProjectile, segPlayer, segSphere, launchVelocity, applySpread, steer };
 });

@@ -35,8 +35,12 @@ export const CONTROLS = [
   ['Space (hold)', 'Ski — frictionless sliding'],
   ['Right mouse / Shift', 'Jetpack'],
   ['Left mouse', 'Fire'],
-  ['1 – 8 / wheel', 'Select weapon'],
-  ['Q', 'Previous weapon'],
+  ['1 – 6 / wheel', 'Select weapon'],
+  ['Z', 'Previous weapon'],
+  ['Q', 'Armor ability'],
+  ['R', 'Use deploy pack (aim at the ground)'],
+  ['E', 'Enter / leave vehicle, vehicle bay terminal'],
+  ['Right mouse (dead)', 'Spawn at your team\'s rally beacon'],
   ['G', 'Throw grenade'],
   ['F', 'Deploy mine'],
   ['H', 'Use repair kit'],
@@ -179,6 +183,9 @@ export class Input {
     if (k('KeyF')) b |= BTN.MINE;
     if (k('KeyH')) b |= BTN.USE;
     if (k('KeyX')) b |= BTN.DROP;
+    if (k('KeyQ')) b |= BTN.ABILITY;
+    if (k('KeyR')) b |= BTN.PACK;
+    if (k('KeyE')) b |= BTN.ENTER;
     return b;
   }
 

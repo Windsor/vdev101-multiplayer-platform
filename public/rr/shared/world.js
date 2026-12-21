@@ -38,6 +38,7 @@
         team: b.team == null ? -1 : b.team,
         mat: b.mat || 'metal',
       }));
+      this.dynById = new Map(); // runtime boxes (deployed walls / fields), keyed by id
       this.missionHalf = data.missionHalf || this.half * 0.7;
       this.meta = data.meta || {};
       this._buildBoxGrid();
@@ -47,20 +48,62 @@
     _buildBoxGrid() {
       this.bcell = 32;
       this.bgrid = new Map();
-      this.boxes.forEach((b, idx) => {
-        const x0 = Math.floor(b.min[0] / this.bcell);
-        const x1 = Math.floor(b.max[0] / this.bcell);
-        const z0 = Math.floor(b.min[2] / this.bcell);
-        const z1 = Math.floor(b.max[2] / this.bcell);
-        for (let x = x0; x <= x1; x++) {
-          for (let z = z0; z <= z1; z++) {
-            const k = x * 73856093 ^ z * 19349663;
-            let arr = this.bgrid.get(k);
+      this.boxes.forEach((b, idx) => this._gridBox(b, idx, true));
+    }
+
+    _gridBox(b, idx, add) {
+      const x0 = Math.floor(b.min[0] / this.bcell);
+      const x1 = Math.floor(b.max[0] / this.bcell);
+      const z0 = Math.floor(b.min[2] / this.bcell);
+      const z1 = Math.floor(b.max[2] / this.bcell);
+      for (let x = x0; x <= x1; x++) {
+        for (let z = z0; z <= z1; z++) {
+          const k = x * 73856093 ^ z * 19349663;
+          let arr = this.bgrid.get(k);
+          if (add) {
             if (!arr) this.bgrid.set(k, (arr = []));
             arr.push(idx);
+          } else if (arr) {
+            const i = arr.indexOf(idx);
+            if (i >= 0) arr.splice(i, 1);
           }
         }
-      });
+      }
+    }
+
+    /**
+     * Add a runtime box (deployed wall or force field). `kind: 'field'` boxes
+     * block only enemies of `team`. Returns the stored box.
+     */
+    addBox(id, b) {
+      if (this.dynById.has(id)) this.removeBox(id);
+      const box = {
+        min: b.min.slice(),
+        max: b.max.slice(),
+        kind: b.kind || 'wall',
+        team: b.team == null ? -1 : b.team,
+        mat: b.mat || 'metal',
+        dyn: id,
+      };
+      const idx = this.boxes.length;
+      this.boxes.push(box);
+      box.idx = idx;
+      this._gridBox(box, idx, true);
+      this.dynById.set(id, box);
+      return box;
+    }
+
+    removeBox(id) {
+      const box = this.dynById.get(id);
+      if (!box) return;
+      this._gridBox(box, box.idx, false);
+      box.removed = true;
+      this.dynById.delete(id);
+    }
+
+    /** True if box b blocks something belonging to `team` (fields let their own team through). */
+    static blocks(b, team) {
+      return !(b.kind === 'field' && team != null && team === b.team);
     }
 
     /** Boxes whose XZ footprint overlaps the given XZ rectangle. */
@@ -158,11 +201,12 @@
     /**
      * Highest walkable surface (terrain or box top) under a point, at or below y+maxUp.
      */
-    groundAt(x, z, y, radius, maxUp) {
+    groundAt(x, z, y, radius, maxUp, team) {
       let g = this.heightAt(x, z);
       const r = radius || 0;
       const near = this.boxesNear(x - r, z - r, x + r, z + r, this._tmpBoxes || (this._tmpBoxes = []));
       for (const b of near) {
+        if (!World.blocks(b, team)) continue;
         if (x + r <= b.min[0] || x - r >= b.max[0] || z + r <= b.min[2] || z - r >= b.max[2]) continue;
         if (b.max[1] <= y + (maxUp || 0) && b.max[1] > g) g = b.max[1];
       }
@@ -178,7 +222,7 @@
      * Returns { t, point:[x,y,z], normal:[x,y,z], what:'terrain'|'box', box } or null.
      * `radius` inflates boxes (cheap swept-sphere approximation for projectiles).
      */
-    raycast(ax, ay, az, bx, by, bz, radius) {
+    raycast(ax, ay, az, bx, by, bz, radius, team) {
       const dx = bx - ax;
       const dy = by - ay;
       const dz = bz - az;
@@ -196,6 +240,7 @@
         this._tmpRay || (this._tmpRay = [])
       );
       for (const b of near) {
+        if (team != null && !World.blocks(b, team)) continue;
         const hit = segBox(ax, ay, az, dx, dy, dz, b, r);
         if (hit && (!best || hit.t < best.t)) {
           best = hit;
@@ -251,6 +296,21 @@
       return !this.raycast(ax, ay, az, bx, by, bz, 0);
     }
 
+    /** Line of sight ignoring force fields (fields are see-through). */
+    clearSight(ax, ay, az, bx, by, bz) {
+      const h = this.raycast(ax, ay, az, bx, by, bz, 0);
+      return !h || (h.box && h.box.kind === 'field' && this.clearSightFrom(h, ax, ay, az, bx, by, bz));
+    }
+
+    clearSightFrom(h, ax, ay, az, bx, by, bz) {
+      // step just past the field and keep looking
+      const dx = bx - ax, dy = by - ay, dz = bz - az;
+      const len = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
+      const t = Math.min(1, h.t + 0.6 / len);
+      if (t >= 1) return true;
+      return this.clearSight(ax + dx * t, ay + dy * t, az + dz * t, bx, by, bz);
+    }
+
     /** Serialisable form for the network. Heights quantised to Int16. */
     toNet() {
       const q = new Int16Array(this.heights.length);
@@ -261,7 +321,7 @@
         size: this.size,
         grid: this.grid,
         heightsB64: bytesToB64(new Uint8Array(q.buffer)),
-        boxes: this.boxes,
+        boxes: this.boxes.filter((b) => b.dyn == null),
         missionHalf: this.missionHalf,
         meta: this.meta,
       };

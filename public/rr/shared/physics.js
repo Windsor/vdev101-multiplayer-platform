@@ -62,7 +62,14 @@
    * @param {object} s     movement state (mutated)
    * @param {object} cmd   { buttons, yaw, pitch }
    * @param {World}  world
-   * @param {object} opt   { armor, regenMul, frozen } — armor id or def
+   * @param {object} opt   { armor, regenMul, frozen, team, jetMul, runMul,
+   *                         noRegen, anchored, drain } — armor id or def.
+   *   team:     force fields of this team are passable
+   *   jetMul:   jet thrust multiplier (Overdrive, Thruster Pack)
+   *   runMul:   run speed multiplier (Bulwark)
+   *   noRegen:  energy does not regenerate (static / EMP)
+   *   anchored: Siege Anchor; no horizontal movement or jets
+   *   drain:    extra energy drain per second (Phase Veil)
    * @returns {object|null} events: { impact: speed, jumped, landed }
    */
   function stepPlayer(s, cmd, world, opt) {
@@ -80,6 +87,9 @@
       s.lastButtons = b;
       return null;
     }
+    const team = opt.team;
+    const runSpeed = armor.runSpeed * (opt.runMul || 1);
+    const jetMul = opt.jetMul || 1;
 
     // --- wish direction (horizontal, from WASD in the yaw frame) ---
     // yaw = 0 looks down -Z; positive yaw turns left (counter-clockwise from above).
@@ -93,15 +103,23 @@
     if (b & BTN.BACK) { wx -= fwdX; wz -= fwdZ; }
     if (b & BTN.RIGHT) { wx += rightX; wz += rightZ; }
     if (b & BTN.LEFT) { wx -= rightX; wz -= rightZ; }
-    const wl = Math.sqrt(wx * wx + wz * wz);
+    let wl = Math.sqrt(wx * wx + wz * wz);
     if (wl > 0) { wx /= wl; wz /= wl; }
+    if (opt.anchored) {
+      wx = wz = 0;
+      wl = 0;
+      if (s.onGround) {
+        s.vx *= 0.8;
+        s.vz *= 0.8;
+      }
+    }
 
     const wantSki = !!(b & BTN.JUMP);
     const onGround = s.onGround;
     const walkable = s.groundNY >= PHYS.walkableNormalY;
 
     // --- jump (edge-triggered) ---
-    if ((pressed & BTN.JUMP) && onGround) {
+    if ((pressed & BTN.JUMP) && onGround && !opt.anchored) {
       // jump mostly straight up, nudged by the surface normal on slopes
       if (s.vy < 0) s.vy = 0;
       s.vy += armor.jumpSpeed;
@@ -126,9 +144,9 @@
       // acceleration toward wish
       if (wl > 0) {
         const cur = s.vx * wx + s.vz * wz;
-        const add = armor.runSpeed - cur;
+        const add = runSpeed - cur;
         if (add > 0) {
-          let acc = armor.runAccel * armor.runSpeed * dt;
+          let acc = armor.runAccel * runSpeed * dt;
           if (acc > add) acc = add;
           s.vx += acc * wx;
           s.vz += acc * wz;
@@ -158,27 +176,31 @@
     }
 
     // --- jets ---
-    const wantJet = !!(b & BTN.JET);
+    const wantJet = !!(b & BTN.JET) && !opt.anchored;
     let jetting = false;
     if (wantJet && s.energy > 0 && (s.jetting || s.energy >= PHYS.jetStartMin)) {
       jetting = true;
       let latShare = 0;
       if (wl > 0) {
         const along = s.vx * wx + s.vz * wz;
-        latShare = armor.jetLateral * clamp(1 - along / armor.jetMaxLateralSpeed, 0, 1);
+        latShare = Math.min(0.95, armor.jetLateral * (jetMul > 1 ? 1.1 : 1)) * clamp(1 - along / (armor.jetMaxLateralSpeed * (jetMul > 1.2 ? 1.15 : 1)), 0, 1);
       }
-      const a = armor.jetAccel;
+      const a = armor.jetAccel * jetMul;
       const aUp = a * (1 - latShare * 0.35);
       const aLat = a * latShare;
       s.vy += aUp * dt;
       s.vx += wx * aLat * dt;
       s.vz += wz * aLat * dt;
-      s.energy -= armor.jetDrain * dt;
+      s.energy -= armor.jetDrain * (opt.jetDrainMul || 1) * dt;
       if (s.energy < 0) s.energy = 0;
       if (s.onGround && aUp > PHYS.gravity) s.onGround = false;
-    } else {
+    } else if (!opt.noRegen) {
       s.energy += armor.energyRegen * (opt.regenMul || 1) * dt;
       if (s.energy > armor.energy) s.energy = armor.energy;
+    }
+    if (opt.drain) {
+      s.energy -= opt.drain * dt;
+      if (s.energy < 0) s.energy = 0;
     }
     if (s.energy > armor.energy) s.energy = armor.energy;
     s.jetting = jetting;
@@ -214,6 +236,7 @@
       const near = world.boxesNear(s.x - r - 1, s.z - r - 1, s.x + r + 1, s.z + r + 1, tmpBoxes);
       for (let i = 0; i < near.length; i++) {
         const bx = near[i];
+        if (bx.kind === 'field' && team != null && bx.team === team) continue;
         const ox1 = s.x + r - bx.min[0];
         const ox2 = bx.max[0] - (s.x - r);
         const oy1 = s.y + h - bx.min[1];
@@ -293,7 +316,7 @@
         groundNY = n[1];
         surface = 1;
       } else {
-        const g = world.groundAt(s.x, s.z, s.y, r, 0.01);
+        const g = world.groundAt(s.x, s.z, s.y, r, 0.01, team);
         if (g > th && s.y - g < PHYS.groundSnap && s.vy <= 0.5) {
           grounded = true;
           groundNY = 1;

@@ -185,3 +185,19 @@ kbd { font-family: var(--mono); background: rgba(255,255,255,.1); border: 1px so
 
 /* end screen */
 .endwin { font-size: 40px; font-weight: 900; letter-spacing: .14em; text-align: center; text-transform: uppercase; margin: 6px 0 14px; }
+
+/* ---- abilities, vehicles, status (expanded content) */
+.fill.ab { background: linear-gradient(90deg, #7a5cff, #c8a0ff); opacity: .55; }
+.fill.ab.ready { opacity: 1; }
+.fill.ab.active { opacity: 1; background: linear-gradient(90deg, #ffb040, #fff08a); animation: blink 1s steps(2) infinite; }
+.vnum.wide { width: auto; min-width: 34px; font-size: 11px; white-space: nowrap; color: var(--hud-dim); }
+#items { flex-wrap: wrap; }
+#status { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); font-size: 12px; letter-spacing: .16em; font-weight: 700; text-shadow: 0 1px 2px #000; white-space: nowrap; }
+#prompt { position: absolute; left: 50%; top: 68%; transform: translateX(-50%); padding: 4px 12px; background: var(--panel); border: 1px solid var(--line); font-size: 13px; color: #fff; white-space: nowrap; }
+#lockwarn { position: absolute; left: 50%; top: 40%; transform: translateX(-50%); color: #ff4040; font-weight: 800; font-size: 18px; letter-spacing: .3em; text-shadow: 0 0 8px rgba(255,0,0,.6); }
+.chip { display: inline-block; padding: 4px 8px; margin: 0 4px 4px 0; font-size: 12px; }
+.chip.on { outline: 2px solid var(--mine); }
+.lo-items { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 18px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.lo-items h4 { margin: 0 0 6px; letter-spacing: .12em; text-transform: uppercase; font-size: 12px; color: var(--hud-dim); }
+.lo-items small { display: block; color: var(--hud-dim); font-size: 11px; margin-top: 4px; line-height: 1.35; }
+#vbaybody .warn { color: var(--warn); }

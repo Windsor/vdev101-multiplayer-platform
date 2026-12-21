@@ -149,6 +149,7 @@ class ParticleLayer {
 }
 
 const C = (hex) => new THREE.Color(hex);
+const weaponDef = (wid) => window.RR.projectile.weaponDef(wid);
 const WHITE = C(0xffffff);
 
 export class FX {
@@ -278,10 +279,52 @@ export class FX {
         this.glow.emit(x, y, z, 0, 0, 0, 0.12, 0.3, 0.05, 0.7, C(0xff6af0));
         break;
       case 'turret':
+      case 'sentry':
         this.glow.emit(x, y, z, 0, 0, 0, 0.18, 0.4, 0.05, 0.7, C(0xd0e8ff), C(0x4080ff));
         break;
-      default:
+      case 'flamer':
+        this.glow.emit(x + (Math.random() - 0.5) * 0.4, y + (Math.random() - 0.5) * 0.4, z + (Math.random() - 0.5) * 0.4, 0, 1.5, 0, 0.35, 0.4, 1.4, 0.8, C(0xffd060), C(0xff3000), -2, 1);
+        if (Math.random() < 0.3) this.smoke.emit(x, y, z, 0, 1.2, 0, 0.8, 0.4, 1.2, 0.2, C(0x404040), null, -0.5, 0.5);
         break;
+      case 'seeker':
+      case 'nest':
+      case 'breacher':
+        this.glow.emit(x, y, z, 0, 0, 0, 0.2, 0.5, 0.1, 0.9, C(0xffe0a0), C(0xff6000));
+        if (Math.random() < 0.8) this.smoke.emit(x, y, z, (Math.random() - 0.5) * 0.3, 0.3, (Math.random() - 0.5) * 0.3, 1.4, 0.25, 1.1, 0.35, C(0xb0b0b0), null, -0.2, 0.6);
+        break;
+      case 'needle':
+        this.glow.emit(x, y, z, 0, 0, 0, 0.3, 0.18, 0.02, 0.9, C(0xccf6ff), C(0x40a0ff));
+        break;
+      case 'static':
+      case 'empgren':
+        this.glow.emit(x + (Math.random() - 0.5) * 0.5, y + (Math.random() - 0.5) * 0.5, z + (Math.random() - 0.5) * 0.5, 0, 0, 0, 0.12, 0.35, 0.05, 1, C(0xb0e0ff), C(0x3060ff));
+        break;
+      case 'sunhammer':
+        this.glow.emit(x + (Math.random() - 0.5) * 0.8, y + (Math.random() - 0.5) * 0.8, z + (Math.random() - 0.5) * 0.8, 0, 0.5, 0, 0.5, 1.6, 0.3, 0.8, C(0xfff4c0), C(0xff8a20));
+        break;
+      case 'flare':
+        this.glow.emit(x, y, z, (Math.random() - 0.5) * 3, Math.random() * 3, (Math.random() - 0.5) * 3, 0.4, 0.4, 0.05, 1, C(0xfff0c0), C(0xff6020), 8);
+        if (Math.random() < 0.4) this.smoke.emit(x, y, z, 0, 1, 0, 1.6, 0.3, 1.5, 0.3, C(0xdddddd), null, -0.4, 0.5);
+        break;
+      case 'hailstorm':
+      case 'bomblet':
+      case 'concussion':
+      case 'incendiary':
+      case 'smoke':
+        if (Math.random() < 0.6) this.smoke.emit(x, y, z, 0, 0.4, 0, 0.9, 0.2, 0.9, 0.3, C(0xbbbbbb), null, -0.2, 0.5);
+        break;
+      case 'vbolt':
+        this.glow.emit(x, y, z, 0, 0, 0, 0.15, 0.4, 0.05, 0.8, C(0x7affd0));
+        break;
+      case 'vshell':
+      case 'vbomb':
+        if (Math.random() < 0.7) this.smoke.emit(x, y, z, 0, 0.3, 0, 1, 0.3, 1.2, 0.3, C(0xaaaaaa), null, -0.2, 0.5);
+        break;
+      default: {
+        const w = weaponDef(wid);
+        if (w && w.color && w.kind !== 'mine' && Math.random() < 0.6) this.glow.emit(x, y, z, 0, 0, 0, 0.15, 0.3, 0.05, 0.7, C(w.color));
+        break;
+      }
     }
   }
 
@@ -299,9 +342,25 @@ export class FX {
       mine: { r: 6, core: 0xffe080, fire: 0xffa020, smoke: 0x6a6050 },
       rotary: { r: 0.6, core: 0xffe08a, fire: 0xffa040, smoke: 0x888888 },
       blaster: { r: 0.8, core: 0xff9af8, fire: 0xff40e0, smoke: 0x886688 },
-    }[wid] || { r: 4, core: 0xffffff, fire: 0xffa040, smoke: 0x888888 };
+    }[wid] || this.explosionCfg(wid);
     const r = cfg.r;
     const m = this.mul;
+    if (cfg.emp) {
+      // static burst: blue shell and crackle, no fireball
+      this.glow.emit(x, y, z, 0, 0, 0, 0.25, r * 0.5, r * 2.2, 0.9, C(0xc0e8ff), C(0x2050ff));
+      for (let i = 0; i < 40 * m; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const b = Math.random() * Math.PI - Math.PI / 2;
+        const sp = r * (1 + Math.random());
+        this.glow.emit(x, y, z, Math.cos(a) * Math.cos(b) * sp, Math.sin(b) * sp, Math.sin(a) * Math.cos(b) * sp, 0.4, 0.3, 0.05, 1, WHITE, C(0x3070ff), 0, 3);
+      }
+      this.ring(x, y + 0.2, z, r * 1.3, 0x6ab8ff);
+      return;
+    }
+    if (cfg.puff) {
+      for (let i = 0; i < 14 * m; i++) this.smoke.emit(x, y, z, (Math.random() - 0.5) * 4, Math.random() * 2, (Math.random() - 0.5) * 4, 2, 0.5, 2.5, 0.5, C(cfg.smoke), null, -0.3, 1);
+      return;
+    }
     if (r < 1.5) {
       // small bullet / bolt impact
       this.spark(x, y, z, cfg.fire, 5, 6, 0.3);
@@ -348,6 +407,100 @@ export class FX {
     l.userData.t = 0.25;
     l.userData.peak = (3 + r * 0.6) * 60;
     l.intensity = l.userData.peak;
+  }
+
+  /** Explosion colours / size for weapons without a hand-tuned entry. */
+  explosionCfg(wid) {
+    const w = weaponDef(wid) || {};
+    if (w.emp) return { r: w.radius || 6, emp: true };
+    if (w.field && w.field.kind === 'smoke') return { r: 1, puff: true, smoke: 0xb0b0b0 };
+    if (w.decoy) return { r: 1, puff: true, smoke: 0xdddddd };
+    const col = C(w.color || 0xffa040);
+    const core = col.clone().lerp(WHITE, 0.6).getHex();
+    return { r: w.radius || 0.8, core, fire: col.getHex(), smoke: w.burn ? 0x504030 : 0x7a7570 };
+  }
+
+  /** Jagged lightning through a list of points [[x,y,z],...]. */
+  arc(points, color = 0x9ad8ff) {
+    for (let i = 0; i < points.length - 1; i++) {
+      const a = points[i];
+      const b = points[i + 1];
+      const seg = [];
+      const n = 8;
+      for (let k = 0; k <= n; k++) {
+        const t = k / n;
+        const j = k === 0 || k === n ? 0 : 0.6;
+        seg.push(new THREE.Vector3(a[0] + (b[0] - a[0]) * t + (Math.random() - 0.5) * j, a[1] + (b[1] - a[1]) * t + (Math.random() - 0.5) * j, a[2] + (b[2] - a[2]) * t + (Math.random() - 0.5) * j));
+      }
+      for (let k = 0; k < n; k++) this.beam(seg[k], seg[k + 1], color, 0.035, 0.22);
+      this.spark(b[0], b[1], b[2], color, 8, 6, 0.35);
+    }
+  }
+
+  /** Continuous siphon stream (called each frame while active). */
+  stream(a, b, color = 0xc27aff) {
+    const c = C(color);
+    const d = new THREE.Vector3().subVectors(b, a);
+    const n = Math.max(3, Math.floor(d.length() * 1.5));
+    const t = performance.now() / 1000;
+    for (let i = 0; i < n * this.mul; i++) {
+      const k = Math.random();
+      const w = Math.sin(k * 14 - t * 20) * 0.12;
+      this.glow.emit(a.x + d.x * k + w, a.y + d.y * k + w, a.z + d.z * k, -d.x * 0.3, -d.y * 0.3, -d.z * 0.3, 0.1, 0.22, 0.05, 0.9, c);
+    }
+  }
+
+  /** Translucent dome bubble. Returns a handle for removal. */
+  dome(x, y, z, r, color) {
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(r, 32, 20), mat);
+    mesh.position.set(x, y, z);
+    this.scene.add(mesh);
+    const wire = new THREE.Mesh(new THREE.IcosahedronGeometry(r * 1.002, 2), new THREE.MeshBasicMaterial({ color, wireframe: true, transparent: true, opacity: 0.25, depthWrite: false }));
+    mesh.add(wire);
+    return { mesh, mat, wire };
+  }
+
+  removeMesh(mesh) {
+    this.scene.remove(mesh);
+    mesh.traverse((o) => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) o.material.dispose();
+    });
+  }
+
+  /** Emit one frame's worth of particles for a fire pool or smoke cloud. */
+  fieldTick(f, dt) {
+    const m = this.mul;
+    if (f.kind === 'fire') {
+      for (let i = 0; i < 6 * m; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const rr = Math.sqrt(Math.random()) * f.r;
+        const x = f.x + Math.cos(a) * rr;
+        const z = f.z + Math.sin(a) * rr;
+        this.glow.emit(x, f.ground(x, z) + 0.2, z, 0, 2 + Math.random() * 2, 0, 0.5 + Math.random() * 0.4, 0.6, 1.4, 0.8, C(0xffd060), C(0xff3000), -1, 0.5);
+      }
+      if (Math.random() < 0.4) this.smoke.emit(f.x + (Math.random() - 0.5) * f.r, f.y + 1.5, f.z + (Math.random() - 0.5) * f.r, 0, 2, 0, 2.5, 1, 3, 0.35, C(0x302820), null, -0.4, 0.4);
+    } else if (f.kind === 'smoke') {
+      const n = Math.random() < dt * 12 * m ? 2 : 0;
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const rr = Math.sqrt(Math.random()) * f.r * 0.8;
+        this.smoke.emit(f.x + Math.cos(a) * rr, f.y + Math.random() * 3, f.z + Math.sin(a) * rr, (Math.random() - 0.5) * 0.6, 0.2, (Math.random() - 0.5) * 0.6, 4, f.r * 0.45, f.r * 0.7, 0.75, C(0xb8bcc0), C(0x9a9ea2), 0, 0.2);
+      }
+    }
+  }
+
+  /** Burning player. */
+  burn(x, y, z) {
+    for (let i = 0; i < 2 * this.mul; i++) {
+      this.glow.emit(x + (Math.random() - 0.5) * 0.6, y + Math.random() * 1.6, z + (Math.random() - 0.5) * 0.6, 0, 2, 0, 0.35, 0.4, 0.9, 0.8, C(0xffc040), C(0xff3000), -1, 0.5);
+    }
+  }
+
+  /** Static crackle on a player or device. */
+  crackle(x, y, z, h = 1.8) {
+    if (Math.random() < 0.5) this.spark(x + (Math.random() - 0.5) * 0.8, y + Math.random() * h, z + (Math.random() - 0.5) * 0.8, 0x8ac8ff, 2, 5, 0.25);
   }
 
   ring(x, y, z, radius, color) {
@@ -461,8 +614,68 @@ export class FX {
         g.userData.blink = blink;
         break;
       }
-      default:
-        addGlow(0xffffff, 1);
+      case 'scatter':
+      case 'vchain': {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 1.2), new THREE.MeshBasicMaterial({ color: 0xffe0a0, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+        m.position.z = -0.6;
+        g.add(m);
+        g.userData.stretch = true;
+        break;
+      }
+      case 'needle': {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 3.2), new THREE.MeshBasicMaterial({ color: 0xccf6ff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false }));
+        m.position.z = -1.6;
+        g.add(m);
+        g.userData.stretch = true;
+        break;
+      }
+      case 'seeker':
+      case 'nest':
+      case 'breacher': {
+        const m = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.7, 8), new THREE.MeshStandardMaterial({ color: 0xd0d4d8, metalness: 0.6, roughness: 0.4 }));
+        m.rotation.x = Math.PI / 2;
+        g.add(m);
+        const fl = addGlow(0xffa040, 0.9);
+        fl.position.z = -0.4;
+        g.userData.stretch = true;
+        break;
+      }
+      case 'flamer':
+        addGlow(0xff7020, 1.1);
+        addGlow(0xffd080, 0.5);
+        break;
+      case 'static':
+        addGlow(0x6ab8ff, 1.4);
+        addGlow(0xffffff, 0.5);
+        break;
+      case 'sunhammer':
+        g.add(new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 12), new THREE.MeshBasicMaterial({ color: 0xfff4d0 })));
+        addGlow(0xffc040, 4.5);
+        addGlow(0xffffff, 1.6);
+        break;
+      case 'vbolt':
+        addGlow(0x7affd0, 1.1);
+        addGlow(0xffffff, 0.4);
+        break;
+      default: {
+        const w = weaponDef(wid) || {};
+        const col = w.color || 0xffffff;
+        if (w.kind === 'mine') {
+          const m = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 0.12, 12), new THREE.MeshStandardMaterial({ color: 0x3a3a30, metalness: 0.7, roughness: 0.5, emissive: col, emissiveIntensity: 0.15 }));
+          g.add(m);
+          const blink = addGlow(team === 0 ? 0xff6a2a : 0x3ab8ff, 0.5);
+          blink.position.y = 0.1;
+          g.userData.blink = blink;
+        } else if (w.kind === 'bounce' || w.kind === 'sticky') {
+          const m = new THREE.Mesh(new THREE.SphereGeometry(Math.max(0.12, (w.size || 0.2) * 0.75), 10, 8), new THREE.MeshStandardMaterial({ color: 0x4a4a40, metalness: 0.6, roughness: 0.4, emissive: col, emissiveIntensity: 0.2 }));
+          g.add(m);
+          g.userData.blink = addGlow(col, w.decoy ? 2.4 : 0.5);
+          if (w.decoy) g.userData.blink.userData.steady = true;
+        } else {
+          addGlow(col, Math.max(0.8, (w.size || 0.2) * 4));
+          addGlow(0xffffff, 0.35);
+        }
+      }
     }
     this.scene.add(g);
     return g;

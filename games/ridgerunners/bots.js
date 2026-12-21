@@ -49,20 +49,36 @@ const ROLE_ORDER = ['offense', 'defense', 'midfield', 'offense', 'engineer', 'ra
 
 const LOADOUTS = {
   offense: [
-    { armor: 'light', weapons: ['ripper', 'rotary', 'lobber'], pack: 'capacitor' },
-    { armor: 'light', weapons: ['ripper', 'rotary', 'plasma'], pack: 'capacitor' },
+    { armor: 'light', weapons: ['ripper', 'rotary', 'lobber'], pack: 'capacitor', grenade: 'concussion', mine: 'mine' },
+    { armor: 'light', weapons: ['ripper', 'rotary', 'plasma'], pack: 'thruster', grenade: 'grenade', mine: 'mine' },
+    { armor: 'scout', weapons: ['ripper', 'limpet'], pack: 'veilpack', grenade: 'flare', mine: 'staticmine' },
+    { armor: 'light', weapons: ['ripper', 'scatter', 'needle'], pack: 'dp_rally', grenade: 'smoke', mine: 'mine' },
   ],
-  sniper: [{ armor: 'light', weapons: ['lance', 'ripper', 'rotary'], pack: 'capacitor' }],
+  sniper: [
+    { armor: 'light', weapons: ['lance', 'ripper', 'rotary'], pack: 'capacitor', grenade: 'flare', mine: 'mine' },
+    { armor: 'scout', weapons: ['lance', 'needle'], pack: 'dp_watcher', grenade: 'smoke', mine: 'staticmine' },
+  ],
   defense: [
-    { armor: 'heavy', weapons: ['ripper', 'rotary', 'plasma', 'mortar', 'lobber'], pack: 'aegis' },
-    { armor: 'heavy', weapons: ['mortar', 'ripper', 'rotary', 'plasma', 'blaster'], pack: 'munitions' },
+    { armor: 'heavy', weapons: ['ripper', 'rotary', 'plasma', 'mortar', 'lobber'], pack: 'aegis', grenade: 'grenade', mine: 'mine' },
+    { armor: 'heavy', weapons: ['mortar', 'ripper', 'rotary', 'plasma', 'scatter'], pack: 'dp_sentry', grenade: 'concussion', mine: 'bouncer' },
+    { armor: 'titan', weapons: ['sunhammer', 'mortar', 'hailstorm', 'rotary', 'seeker', 'flamer'], pack: 'aegis', grenade: 'incendiary', mine: 'clustermine' },
+    { armor: 'warden', weapons: ['ripper', 'rotary', 'static', 'seeker'], pack: 'dp_barrier', grenade: 'smoke', mine: 'clustermine' },
   ],
   midfield: [
-    { armor: 'medium', weapons: ['ripper', 'rotary', 'plasma', 'lobber'], pack: 'aegis' },
-    { armor: 'medium', weapons: ['ripper', 'rotary', 'blaster', 'lobber'], pack: 'capacitor' },
+    { armor: 'medium', weapons: ['ripper', 'rotary', 'plasma', 'seeker'], pack: 'aegis', grenade: 'grenade', mine: 'mine' },
+    { armor: 'medium', weapons: ['ripper', 'rotary', 'siphon', 'lobber'], pack: 'capacitor', grenade: 'empgren', mine: 'mine' },
+    { armor: 'assault', weapons: ['ripper', 'breacher', 'scatter', 'rotary'], pack: 'thruster', grenade: 'concussion', mine: 'bouncer' },
   ],
-  raider: [{ armor: 'medium', weapons: ['plasma', 'ripper', 'rotary', 'lobber'], pack: 'munitions' }],
-  engineer: [{ armor: 'medium', weapons: ['ripper', 'rotary', 'plasma', 'lobber'], pack: 'mender' }],
+  raider: [
+    { armor: 'medium', weapons: ['plasma', 'ripper', 'rotary', 'lobber'], pack: 'munitions', grenade: 'grenade', mine: 'mine' },
+    { armor: 'assault', weapons: ['breacher', 'ripper', 'flamer', 'scatter'], pack: 'munitions', grenade: 'incendiary', mine: 'mine' },
+  ],
+  engineer: [
+    { armor: 'engineer', weapons: ['ripper', 'rotary', 'arc'], pack: 'dp_sentry', grenade: 'empgren', mine: 'mine' },
+    { armor: 'engineer', weapons: ['ripper', 'static', 'arc'], pack: 'dp_nest', grenade: 'smoke', mine: 'staticmine' },
+    { armor: 'engineer', weapons: ['ripper', 'rotary', 'flamer'], pack: 'dp_depot', grenade: 'grenade', mine: 'mine' },
+    { armor: 'medium', weapons: ['ripper', 'rotary', 'plasma', 'lobber'], pack: 'mender', grenade: 'grenade', mine: 'mine' },
+  ],
 };
 
 class BotBrain {
@@ -97,6 +113,9 @@ class BotBrain {
     this.goalTimer = 0;
     this.pathStage = 0;
     this.time = 0;
+    this.abilityTimer = 1 + Math.random() * 2;
+    this.deployTimer = 4 + Math.random() * 6;
+    this.deployLook = false;
   }
 
   preferredLoadout() {
@@ -229,11 +248,106 @@ class BotBrain {
     // defenders drop mines on the flag stand
     if (this.role === 'defense' && p.mines > 0 && goal.atHome && Math.random() < 0.004) buttons |= BTN.MINE;
 
+    buttons |= this.specials(goal, tgt, dt);
+    // deploying: look at the ground in front, then press the pack key
+    if (this.deployLook) {
+      this.aimPitch = -0.75;
+      buttons |= BTN.PACK;
+      this.deployLook = false;
+    }
+
     cmd.buttons = buttons;
     cmd.yaw = this.aimYaw;
     cmd.pitch = this.aimPitch;
     cmd.w = Math.min(this.weaponIdx, p.weapons.length - 1);
     return cmd;
+  }
+
+  /** Rally beacon spawning for offense when the team has one up. */
+  wantsRally() {
+    if (this.role !== 'offense' && this.role !== 'raider') return false;
+    return this.match.structures.some((s) => s.type === 'rally' && s.team === this.p.team && s.alive);
+  }
+
+  /** Armor ability (Q) and deploy pack (R) decisions. Returns extra buttons. */
+  specials(goal, tgt, dt) {
+    const p = this.p;
+    const m = this.match;
+    const armor = ARMORS[p.armor];
+    const ab = defs.ABILITIES[armor.ability];
+    let b = 0;
+    this.abilityTimer -= dt;
+    const fight = tgt && tgt.alive;
+    const dist = fight ? Math.hypot(tgt.move.x - p.move.x, tgt.move.y - p.move.y, tgt.move.z - p.move.z) : 999;
+    const hpFrac = p.hp / armor.health;
+    const efrac = p.move.energy / armor.energy;
+    const ready = m.stateTime >= p.abCd && this.abilityTimer <= 0;
+    if (ready && ab) {
+      let use = false;
+      switch (ab.id) {
+        case 'blink':
+          use = (p.flag >= 0 && fight && dist < 40) || (fight && dist < 12 && hpFrac < 0.5);
+          break;
+        case 'surge':
+          use = efrac < 0.15 && (p.flag >= 0 || fight || !p.move.onGround);
+          break;
+        case 'bulwark':
+          use = fight && dist < 60 && hpFrac < 0.6;
+          break;
+        case 'veil': {
+          const ef = m.flags[this.enemyTeam()];
+          const near = Math.hypot(ef.pos[0] - p.move.x, ef.pos[2] - p.move.z);
+          const want = p.flag < 0 && near < 160 && near > 12 && efrac > 0.3 && !fight;
+          use = want !== p.cloak;
+          break;
+        }
+        case 'nanite': {
+          let hurt = 0;
+          for (const q of m.players.values()) {
+            if (!q.alive || q.team !== p.team) continue;
+            if (Math.hypot(q.move.x - p.move.x, q.move.y - p.move.y, q.move.z - p.move.z) > ab.radius) continue;
+            if (q.hp < ARMORS[q.armor].health * 0.6) hurt++;
+          }
+          use = hurt >= 1 && efrac > 0.4;
+          break;
+        }
+        case 'overdrive':
+          use = fight && dist < 90 && efrac > 0.3;
+          break;
+        case 'dome':
+          use = fight && dist < 80 && (hpFrac < 0.7 || goal.atHome);
+          break;
+        case 'anchor': {
+          const want = !!goal.atHome && fight && dist < 150;
+          use = want !== p.anchored;
+          break;
+        }
+        default:
+          break;
+      }
+      if (use) {
+        b |= BTN.ABILITY;
+        // toggles get a long hold so they don't flap on and off
+        this.abilityTimer = ab.toggle ? 6 + Math.random() * 4 : 1.5 + Math.random() * 2;
+      }
+    }
+    // deployables: engineers and anyone carrying a deploy pack set up near home (or forward for rally)
+    const pack = defs.PACKS[p.pack];
+    this.deployTimer -= dt;
+    if (pack && pack.deploy && p.packCharges > 0 && this.deployTimer <= 0 && !fight && p.move.onGround && !p.vehicle) {
+      this.deployTimer = 3 + Math.random() * 5;
+      const home = m.flags[p.team].home;
+      const dHome = Math.hypot(home[0] - p.move.x, home[2] - p.move.z);
+      const ef = m.flags[this.enemyTeam()].home;
+      const dEnemy = Math.hypot(ef[0] - p.move.x, ef[2] - p.move.z);
+      let ok = false;
+      const have = m.structures.filter((q) => q.type === pack.deploy && q.team === p.team).length;
+      if (pack.deploy === 'rally') ok = have === 0 && dEnemy < 220 && dEnemy > 60;
+      else if (pack.deploy === 'watcher') ok = dEnemy < 220 && dEnemy > 60;
+      else ok = dHome < 45 && dHome > 12;
+      if (ok) this.deployLook = true;
+    }
+    return b;
   }
 
   // ---------------------------------------------------------------- goals
@@ -590,15 +704,17 @@ class BotBrain {
       if (i < 0) return -1;
       const def = WEAPONS[w];
       if (def.ammo && (p.ammo[w] || 0) <= 0) return -1;
+      if (def.radius && dist < def.radius * 0.8 && def.kind !== 'sticky') return -1; // don't splash yourself
       if (def.energyCost && p.move.energy < def.energyCost) return -1;
       if (def.kind === 'beam' && p.move.energy < def.minEnergy) return -1;
       return i;
     };
     const prefs = [];
-    if (dist > 140) prefs.push('lance', 'mortar', 'rotary');
-    else if (dist > 70) prefs.push(targetBelow ? 'mortar' : 'lance', 'ripper', 'rotary', 'plasma');
-    else if (dist > 14) prefs.push('ripper', targetBelow && !targetAirborne ? 'lobber' : 'plasma', 'plasma', 'rotary', 'blaster');
-    else prefs.push('plasma', 'rotary', 'blaster', 'ripper');
+    if (dist > 140) prefs.push(targetAirborne ? 'seeker' : 'lance', 'lance', 'needle', 'mortar', 'hailstorm', 'rotary');
+    else if (dist > 70) prefs.push(targetAirborne ? 'seeker' : targetBelow ? 'mortar' : 'lance', targetBelow ? 'hailstorm' : 'needle', 'static', 'ripper', 'rotary', 'plasma');
+    else if (dist > 30) prefs.push('sunhammer', targetAirborne ? 'seeker' : 'breacher', 'ripper', 'arc', targetBelow && !targetAirborne ? 'lobber' : 'plasma', 'static', 'plasma', 'needle', 'rotary', 'blaster');
+    else if (dist > 14) prefs.push('arc', 'siphon', 'ripper', 'limpet', targetBelow && !targetAirborne ? 'lobber' : 'plasma', 'plasma', 'flamer', 'rotary', 'blaster', 'scatter');
+    else prefs.push('scatter', 'flamer', 'siphon', 'plasma', 'arc', 'rotary', 'blaster', 'ripper');
     for (const w of prefs) {
       const i = has(w);
       if (i >= 0) return i;
@@ -633,7 +749,7 @@ class BotBrain {
     const w = WEAPONS[p.weapons[wi]] || WEAPONS.ripper;
     const origin = physics.muzzlePos(p.move, p.armor);
     let aim = point.slice();
-    if (w.kind === 'proj' || w.kind === 'bounce') {
+    if (w.kind === 'proj' || w.kind === 'bounce' || w.kind === 'sticky') {
       const inh = w.inherit || 0;
       let t = Math.hypot(point[0] - origin[0], point[1] - origin[1], point[2] - origin[2]) / w.speed;
       for (let k = 0; k < 4; k++) {
@@ -651,7 +767,8 @@ class BotBrain {
     const dz = aim[2] - origin[2];
     const yaw = Math.atan2(-dx, -dz);
     const pitch = Math.atan2(dy, Math.hypot(dx, dz));
-    const range = w.kind === 'beam' ? w.range : w.speed * (w.life || 2) * 0.8;
+    const hitscan = w.kind === 'beam' || w.kind === 'arc' || w.kind === 'stream';
+    const range = hitscan ? w.range : w.speed * (w.life || 2) * 0.8;
     const ok = Math.hypot(dx, dy, dz) < range;
     return { yaw, pitch, ok, weaponIdx: wi };
   }

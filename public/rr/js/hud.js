@@ -3,7 +3,9 @@
  */
 import { CONTROLS } from './input.js';
 
-const { ARMORS, WEAPONS, WEAPON_ORDER, PACKS, PACK_ORDER, DEFAULT_LOADOUTS, sanitizeLoadout, TEAMS, MAPS } = window.RR.defs;
+const D = window.RR.defs;
+const { ARMORS, WEAPONS, WEAPON_ORDER, PACKS, PACK_ORDER, DEFAULT_LOADOUTS, sanitizeLoadout, TEAMS, MAPS } = D;
+const { ABILITIES, GRENADES, GRENADE_ORDER, MINES, MINE_ORDER, DEPLOYABLES, VEHICLES, VEHICLE_ORDER, ARMOR_ORDER, ammoFor } = D;
 const QC = window.RR.quickchat;
 
 const $ = (id) => document.getElementById(id);
@@ -12,7 +14,15 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const WEAPON_LABEL = {
   ripper: 'Ripper', rotary: 'Rotary', blaster: 'Blaster', lobber: 'Lobber', plasma: 'Plasma', lance: 'Lance', mortar: 'Mortar', mender: 'Mender',
   turret: 'Turret', grenade: 'Grenade', mine: 'Mine', impact: 'Impact', oob: 'Out of bounds', suicide: 'Self-destruct', switch: 'Team switch',
+  burn: 'Burned', ram: 'Run down', crash: 'Crash', vehicle: 'Vehicle explosion', bomblet: 'Bomblets',
 };
+for (const id of Object.keys(WEAPONS)) if (!WEAPON_LABEL[id]) WEAPON_LABEL[id] = WEAPONS[id].name;
+for (const id of Object.keys(GRENADES)) if (id !== 'grenade') WEAPON_LABEL[id] = GRENADES[id].name;
+for (const id of Object.keys(MINES)) if (id !== 'mine') WEAPON_LABEL[id] = MINES[id].name;
+const STATUS_LABEL = [
+  [512, 'CLOAKED', '#c8a0ff'], [1024, 'BURNING', '#ff8a3a'], [2048, 'SHIELDED', '#8adcff'], [4096, 'STATIC — NO REGEN', '#6ab8ff'],
+  [8192, 'OVERDRIVE', '#ffcf4a'], [16384, 'ANCHORED', '#8dffb0'], [32768, 'IN SMOKE', '#c0c4c8'],
+];
 
 export class HUD {
   constructor(settings) {
@@ -93,7 +103,22 @@ export class HUD {
         html = L(-12, -1, 24, 2) + L(-1, -1, 2, 14) + L(-8, 8, 16, 2) + L(-5, 16, 10, 2);
         break;
       case 'mender':
+      case 'siphon':
         html = L(-1, -8, 2, 16) + L(-8, -1, 16, 2);
+        break;
+      case 'scatter':
+      case 'flamer':
+        html = L(-22, -1, 8, 2) + L(14, -1, 8, 2) + L(-1, -22, 2, 8) + L(-1, 14, 2, 8) + L(-1, -1, 2, 2);
+        break;
+      case 'seeker':
+        html = L(-14, -14, 28, 2) + L(-14, 12, 28, 2) + L(-14, -14, 2, 28) + L(12, -14, 2, 28) + L(-1, -1, 2, 2);
+        break;
+      case 'needle':
+        html = L(-1, -30, 2, 24) + L(-1, 6, 2, 24) + L(-30, -1, 24, 2) + L(6, -1, 24, 2);
+        break;
+      case 'hailstorm':
+      case 'sunhammer':
+        html = L(-16, -1, 32, 2) + L(-1, -1, 2, 18) + L(-10, 10, 20, 2) + L(-6, 20, 12, 2);
         break;
       default:
         html = L(-1, -10, 2, 6) + L(-1, 4, 2, 6) + L(-10, -1, 6, 2) + L(4, -1, 6, 2) + L(-1, -1, 2, 2);
@@ -238,19 +263,105 @@ export class HUD {
   }
 
   updateWeapons(me) {
-    const key = JSON.stringify([me.weapons, me.wi, me.ammo, me.gr, me.mi, me.rk]);
+    const key = JSON.stringify([me.weapons, me.wi, me.ammo, me.gr, me.mi, me.rk, me.gt, me.mt, me.pc, me.pack]);
     if (key === this.lastWeaponsKey) return;
     this.lastWeaponsKey = key;
     $('weaponlist').innerHTML = me.weapons
       .map((w, i) => {
         const def = WEAPONS[w];
-        const ammo = def.ammo ? me.ammo[w] || 0 : def.kind === 'beam' || def.energyCost ? 'EN' : '∞';
+        const ammo = def.ammo ? me.ammo[w] || 0 : def.kind === 'beam' || def.kind === 'stream' || def.energyCost ? 'EN' : '∞';
         const empty = def.ammo && !me.ammo[w];
         return `<li class="${i === me.wi ? 'on' : ''}${empty ? ' empty' : ''}"><span><span class="k">${i + 1}</span>${esc(def.name)}</span><span class="a">${ammo}</span></li>`;
       })
       .join('');
-    $('items').innerHTML = `<span>GREN <b>${me.gr}</b></span><span>MINE <b>${me.mi}</b></span><span>KIT <b>${me.rk}</b></span>`;
+    const gs = (GRENADES[me.gt] || GRENADES.grenade).short;
+    const ms = (MINES[me.mt] || MINES.mine).short;
+    const pk = PACKS[me.pack];
+    const dep = pk && pk.deploy ? `<span title="${esc(pk.name)}">R ${esc(DEPLOYABLES[pk.deploy].name.toUpperCase())} <b>${me.pc}</b></span>` : '';
+    $('items').innerHTML = `<span>G ${esc(gs)} <b>${me.gr}</b></span><span>F ${esc(ms)} <b>${me.mi}</b></span><span>KIT <b>${me.rk}</b></span>${dep}`;
     this.setCrosshair(me.weapons[me.wi]);
+  }
+
+  /** Ability cooldown bar. ab = [id, cooldownLeft, active] where active < 0 means a toggle that is on. */
+  updateAbility(ab) {
+    if (!ab) return;
+    const def = ABILITIES[ab[0]];
+    if (!def) return;
+    const [, cd, active] = ab;
+    const bar = $('abbar');
+    let frac;
+    let label;
+    if (active < 0) {
+      frac = 1;
+      label = `${def.name} ON`;
+      bar.className = 'fill ab active';
+    } else if (active > 0) {
+      frac = def.duration ? active / def.duration : 1;
+      label = `${def.name} ${active.toFixed(1)}s`;
+      bar.className = 'fill ab active';
+    } else if (cd > 0) {
+      frac = 1 - cd / def.cooldown;
+      label = `${def.name} ${Math.ceil(cd)}s`;
+      bar.className = 'fill ab';
+    } else {
+      frac = 1;
+      label = `${def.name}${def.cost ? ` · ${def.cost} EN` : ''}`;
+      bar.className = 'fill ab ready';
+    }
+    bar.style.width = `${Math.max(0, Math.min(1, frac)) * 100}%`;
+    $('abname').textContent = label;
+  }
+
+  /** Vehicle hull / energy bars; info = null when on foot. */
+  updateVehicle(info) {
+    this.show('vehrow', !!info);
+    this.show('vehenrow', !!(info && info.e != null));
+    if (!info) return;
+    $('vhpbar').style.width = `${Math.max(0, info.hp) * 100}%`;
+    $('vhpbar').className = 'fill hp' + (info.hp < 0.25 ? ' low' : info.hp < 0.5 ? ' mid' : '');
+    $('vhptext').textContent = Math.round(info.hp * 100);
+    if (info.e != null) {
+      $('venbar').style.width = `${Math.max(0, info.e) * 100}%`;
+      $('ventext').textContent = Math.round(info.e * 100);
+    }
+  }
+
+  updateStatus(flags, lockT) {
+    const parts = [];
+    for (const [bit, text, color] of STATUS_LABEL) if (flags & bit) parts.push(`<span style="color:${color}">${text}</span>`);
+    const html = parts.join(' · ');
+    if (html !== this.lastStatus) {
+      this.lastStatus = html;
+      $('status').innerHTML = html;
+    }
+    this.show('lockwarn', lockT > 0 && Math.floor(lockT * 6) % 2 === 0);
+  }
+
+  prompt(text) {
+    if (text === this.lastPrompt) return;
+    this.lastPrompt = text;
+    $('prompt').textContent = text || '';
+    this.show('prompt', !!text);
+  }
+
+  /** Vehicle bay purchase menu. */
+  openVbay(info, onBuy) {
+    const { counts, cooldown, online } = info;
+    const rows = VEHICLE_ORDER.map((k) => {
+      const v = VEHICLES[k];
+      const n = counts[k] || 0;
+      const full = n >= v.limit;
+      const seats = v.seats.length === 1 ? 'Pilot only' : `${v.seats.length} seats`;
+      const dis = full || !online || cooldown > 0;
+      return `<button class="btn lo-opt ${dis ? 'locked' : ''}" data-veh="${k}" ${dis ? 'disabled' : ''}><b>${esc(v.name)}</b><small>${esc(v.blurb)}</small><div class="lo-stats">${v.type === 'fly' ? 'Flyer' : 'Hover'} · hull ${v.health} · ${seats} · ${Math.round(v.maxSpeed * 3.6)} km/h · ${n}/${v.limit} in service</div></button>`;
+    }).join('');
+    const note = !online ? '<p class="warn">The bay is offline — repair it or restore base power.</p>' : cooldown > 0 ? `<p class="warn">Recharging: ${Math.ceil(cooldown)} s</p>` : '<p class="hint">Pick a vehicle. It is assembled on the launch pad and you board it as pilot. E enters and leaves vehicles.</p>';
+    $('vbaybody').innerHTML = `${note}<div class="lo-col">${rows}</div>`;
+    $('vbaybody').querySelectorAll('[data-veh]').forEach((b) => b.addEventListener('click', () => {
+      onBuy(b.dataset.veh);
+      this.show('vbay', false);
+    }));
+    this.show('vbay', true);
   }
 
   updateScore(score, timeLeft, state, stateTime) {
@@ -560,44 +671,71 @@ export class HUD {
 
   renderLoadout() {
     const lo = this.loState;
+    lo.grenade = lo.grenade || 'grenade';
+    lo.mine = lo.mine || 'mine';
     const armor = ARMORS[lo.armor];
     const weaponsChosen = lo.weapons.filter((w) => w !== 'mender');
-    const armorsHtml = Object.values(ARMORS)
-      .map((a) => `<button class="btn lo-opt ${lo.armor === a.id ? 'on' : ''}" data-armor="${a.id}"><b>${esc(a.name)}</b><small>${esc(a.blurb)}</small><div class="lo-stats">HP ${a.health} · EN ${a.energy} · RUN ${a.runSpeed} · WPN ${a.maxWeapons}</div></button>`)
-      .join('');
-    const weaponsHtml = WEAPON_ORDER.filter((w) => WEAPONS[w].kind !== 'repair')
+    const ab = ABILITIES[armor.ability];
+    const armorsHtml = ARMOR_ORDER.map((id) => {
+      const a = ARMORS[id];
+      const abl = ABILITIES[a.ability];
+      const notes = [!a.canPilot ? 'cannot pilot' : '', !a.canCarryFlag ? 'cannot carry flag' : ''].filter(Boolean).join(' · ');
+      return `<button class="btn lo-opt ${lo.armor === a.id ? 'on' : ''}" data-armor="${a.id}"><b>${esc(a.name)}</b><small>${esc(a.blurb)}</small><div class="lo-stats">HP ${a.health} · EN ${a.energy} · RUN ${a.runSpeed} · WPN ${a.maxWeapons} · Q: ${esc(abl.name)}${notes ? ` · ${notes}` : ''}</div></button>`;
+    }).join('');
+    const weaponsHtml = WEAPON_ORDER.filter((w) => WEAPONS[w].kind !== 'repair' && !WEAPONS[w].hidden)
       .map((w) => {
         const d = WEAPONS[w];
         const allowed = d.armors.includes(lo.armor);
         const on = weaponsChosen.includes(w);
-        const ammo = d.ammo ? `ammo ${d.ammo[lo.armor] || '—'}` : 'energy';
-        return `<button class="btn lo-opt ${on ? 'on' : ''} ${allowed ? '' : 'locked'}" data-weapon="${w}" ${allowed ? '' : 'disabled'}><b>${esc(d.name)}</b><small>${esc(d.desc)}</small><div class="lo-stats">${d.damage ? `dmg ${d.damage}${d.radius ? ` · blast ${d.radius}m` : ''}` : ''} · ${ammo}${allowed ? '' : ` · ${d.armors.map((a) => ARMORS[a].name).join('/')} only`}</div></button>`;
+        const n = ammoFor(w, lo.armor, lo.pack);
+        const ammo = n != null ? `ammo ${n}` : 'energy';
+        const dmg = d.damage ? `dmg ${d.damage}${d.pellets ? `×${d.pellets}` : ''}${d.radius ? ` · blast ${d.radius}m` : ''} · ` : '';
+        return `<button class="btn lo-opt ${on ? 'on' : ''} ${allowed ? '' : 'locked'}" data-weapon="${w}" ${allowed ? '' : 'disabled'}><b>${esc(d.name)}</b><small>${esc(d.desc)}</small><div class="lo-stats">${dmg}${ammo}${allowed ? '' : ` · ${d.armors.map((a) => ARMORS[a].name).join('/')} only`}</div></button>`;
       })
       .join('');
-    const packsHtml = PACK_ORDER.map((p) => `<button class="btn lo-opt ${lo.pack === p ? 'on' : ''}" data-pack="${p}"><b>${esc(PACKS[p].name)}</b><small>${esc(PACKS[p].desc)}</small></button>`).join('');
+    const packsHtml = PACK_ORDER.map((p) => {
+      const pk = PACKS[p];
+      const allowed = !pk.armors || pk.armors.includes(lo.armor);
+      const extra = pk.deploy ? `<div class="lo-stats">${pk.charges * (lo.armor === 'engineer' ? 2 : 1)} charge(s) · team limit ${DEPLOYABLES[pk.deploy].limit}${allowed ? '' : ' · not for this armor'}</div>` : '';
+      return `<button class="btn lo-opt ${lo.pack === p ? 'on' : ''} ${allowed ? '' : 'locked'}" data-pack="${p}" ${allowed ? '' : 'disabled'}><b>${esc(pk.name)}</b><small>${esc(pk.desc)}</small>${extra}</button>`;
+    }).join('');
+    const chip = (kind, id, def, on) => `<button class="btn chip ${on ? 'on' : ''}" data-${kind}="${id}" title="${esc(def.desc)}">${esc(def.name)}</button>`;
+    const grenHtml = GRENADE_ORDER.map((g) => chip('gren', g, GRENADES[g], lo.grenade === g)).join('');
+    const mineHtml = MINE_ORDER.map((m) => chip('minet', m, MINES[m], lo.mine === m)).join('');
     $('loadoutbody').innerHTML = `
       <div class="lo-grid">
         <div class="lo-col"><h4>Armor</h4>${armorsHtml}</div>
         <div class="lo-col"><h4>Weapons <span class="lo-count">${weaponsChosen.length}/${armor.maxWeapons}</span></h4>${weaponsHtml}</div>
-        <div class="lo-col"><h4>Pack</h4>${packsHtml}
-          <h4 style="margin-top:14px">Grenades ${armor.grenades} · Mines ${armor.mines} · Repair kit 1</h4>
-        </div>
+        <div class="lo-col"><h4>Pack</h4>${packsHtml}</div>
+      </div>
+      <div class="lo-items">
+        <div><h4>Ability (Q): ${esc(ab.name)}</h4><small>${esc(ab.desc)}</small></div>
+        <div><h4>Grenades ×${armor.grenades + (lo.pack === 'munitions' ? 2 : 0)}</h4>${grenHtml}<small>${esc(GRENADES[lo.grenade].desc)}</small></div>
+        <div><h4>Mines ×${armor.mines + (lo.pack === 'munitions' ? 1 : 0)}</h4>${mineHtml}<small>${esc(MINES[lo.mine].desc)}</small></div>
       </div>
       <div class="lo-presets">
-        <button class="btn" data-preset="light">Preset: Capper</button>
-        <button class="btn" data-preset="medium">Preset: Midfield</button>
-        <button class="btn" data-preset="heavy">Preset: Heavy defense</button>
-        <button class="btn" data-preset="sniper">Preset: Lance sniper</button>
-        <button class="btn" data-preset="engineer">Preset: Engineer</button>
+        <button class="btn" data-preset="light">Capper</button>
+        <button class="btn" data-preset="scout">Infiltrator</button>
+        <button class="btn" data-preset="medium">Midfield</button>
+        <button class="btn" data-preset="assault">Assault</button>
+        <button class="btn" data-preset="heavy">Heavy defense</button>
+        <button class="btn" data-preset="warden">Warden</button>
+        <button class="btn" data-preset="engineer">Engineer</button>
+        <button class="btn" data-preset="titan">Colossus</button>
+        <button class="btn" data-preset="sniper">Lance sniper</button>
         <span style="flex:1"></span>
         <button class="btn primary" data-save>Save loadout</button>
       </div>`;
     const body = $('loadoutbody');
-    body.querySelectorAll('[data-armor]').forEach((b) => b.addEventListener('click', () => {
-      lo.armor = b.dataset.armor;
+    const refresh = () => {
       const fixed = sanitizeLoadout(lo);
       lo.weapons = fixed.weapons;
+      lo.pack = fixed.pack;
       this.renderLoadout();
+    };
+    body.querySelectorAll('[data-armor]').forEach((b) => b.addEventListener('click', () => {
+      lo.armor = b.dataset.armor;
+      refresh();
     }));
     body.querySelectorAll('[data-weapon]').forEach((b) => b.addEventListener('click', () => {
       const w = b.dataset.weapon;
@@ -613,12 +751,19 @@ export class HUD {
     }));
     body.querySelectorAll('[data-pack]').forEach((b) => b.addEventListener('click', () => {
       lo.pack = b.dataset.pack;
+      refresh();
+    }));
+    body.querySelectorAll('[data-gren]').forEach((b) => b.addEventListener('click', () => {
+      lo.grenade = b.dataset.gren;
+      this.renderLoadout();
+    }));
+    body.querySelectorAll('[data-minet]').forEach((b) => b.addEventListener('click', () => {
+      lo.mine = b.dataset.minet;
       this.renderLoadout();
     }));
     const presets = {
       ...DEFAULT_LOADOUTS,
-      sniper: { armor: 'light', weapons: ['lance', 'ripper', 'rotary'], pack: 'capacitor' },
-      engineer: { armor: 'medium', weapons: ['ripper', 'rotary', 'plasma', 'lobber'], pack: 'mender' },
+      sniper: { armor: 'light', weapons: ['lance', 'ripper', 'rotary'], pack: 'capacitor', grenade: 'flare', mine: 'mine' },
     };
     body.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => {
       this.loState = JSON.parse(JSON.stringify(presets[b.dataset.preset]));
@@ -690,6 +835,10 @@ export class HUD {
   buildHelp() {
     const keys = CONTROLS.map(([k, v]) => `<div><span>${esc(v)}</span><kbd>${esc(k)}</kbd></div>`).join('');
     const weapons = WEAPON_ORDER.map((w) => `<b>${esc(WEAPONS[w].name)}</b> — ${esc(WEAPONS[w].desc)}`).join('<br>');
+    const armors = ARMOR_ORDER.map((a) => `<b>${esc(ARMORS[a].name)}</b> — ${esc(ARMORS[a].blurb)} <i>Q: ${esc(ABILITIES[ARMORS[a].ability].name)}</i> — ${esc(ABILITIES[ARMORS[a].ability].desc)}`).join('<br>');
+    const items = [...GRENADE_ORDER.map((g) => GRENADES[g]), ...MINE_ORDER.map((m) => MINES[m])].map((d) => `<b>${esc(d.name)}</b> — ${esc(d.desc)}`).join('<br>');
+    const deps = Object.values(DEPLOYABLES).map((d) => `<b>${esc(d.name)}</b> — ${esc(d.desc)}`).join('<br>');
+    const vehs = VEHICLE_ORDER.map((k) => `<b>${esc(VEHICLES[k].name)}</b> — ${esc(VEHICLES[k].blurb)}`).join('<br>');
     $('helpbody').innerHTML = `
       <div class="helpgrid">${keys}</div>
       <div class="helptext">
@@ -705,7 +854,17 @@ export class HUD {
         Each base has a generator powering its turrets, inventory stations and sensor pylon. Destroy the enemy generator to shut them down;
         repair your own with the Mender Pack. Step onto a powered inventory station to equip your saved loadout and resupply.
         Sensor pylons reveal enemies on your team's radar.
+        <h3>Armor frames and abilities</h3>${armors}
         <h3>Weapons</h3>${weapons}
+        <h3>Grenades and mines</h3>Choose one grenade type and one mine type in the loadout screen.<br>${items}
+        <h3>Deployables</h3>
+        Deploy packs carry one or more devices (engineers carry double). Aim at flat ground within 7 m and press <kbd>R</kbd>.
+        Walls face across your view. Each team has a limit per device type; static weapons knock devices offline for a few seconds.<br>${deps}
+        <h3>Vehicles</h3>
+        Walk up to your base's vehicle bay terminal and press <kbd>E</kbd> to order a vehicle; it is assembled on the launch pad.
+        Press <kbd>E</kbd> near a vehicle to board (pilot seat first if your armor can fly), and again to bail out. Pilots steer with the mouse,
+        thrust with <kbd>W</kbd>/<kbd>S</kbd>, strafe with <kbd>A</kbd>/<kbd>D</kbd>, climb with <kbd>Space</kbd> and boost with the jet key.
+        Gunners aim their own turret. Empty vehicles self-destruct after two minutes. Crashing hurts the hull and everyone inside.<br>${vehs}
       </div>`;
   }
 
