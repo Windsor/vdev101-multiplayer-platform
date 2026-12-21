@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#05070c" />
+  <title>Ridgerunners</title>
+  <link rel="stylesheet" href="/rr/css/rr.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/vendor/three/build/three.module.js",
+        "three/addons/": "/vendor/three/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="view"></canvas>
+  <canvas id="overlay"></canvas>
+
+  <div id="hud" class="hidden">
+    <!-- top centre: compass + score -->
+    <div id="top">
+      <canvas id="compass" width="640" height="38"></canvas>
+      <div id="scorebar">
+        <div class="team t0"><span class="flagicon" id="flag0"></span><span class="tname" id="tname0">Ember</span><span class="tscore" id="score0">0</span></div>
+        <div id="clock">20:00</div>
+        <div class="team t1"><span class="tscore" id="score1">0</span><span class="tname" id="tname1">Glacier</span><span class="flagicon" id="flag1"></span></div>
+      </div>
+      <div id="flagstatus"></div>
+    </div>
+
+    <!-- top left: radar -->
+    <div id="radarwrap"><canvas id="radar" width="200" height="200"></canvas><div id="mapname"></div></div>
+
+    <!-- top right: kill feed -->
+    <div id="killfeed"></div>
+
+    <!-- left: chat -->
+    <div id="chat"><div id="chatlog"></div><form id="chatform" class="hidden"><span id="chatmode">ALL</span><input id="chatinput" maxlength="160" autocomplete="off" /></form></div>
+
+    <!-- bottom left: vitals -->
+    <div id="vitals">
+      <div class="vrow"><span class="vlabel">ARMOR</span><div class="bar"><div id="hpbar" class="fill hp"></div></div><span id="hptext" class="vnum">100</span></div>
+      <div class="vrow"><span class="vlabel">ENERGY</span><div class="bar"><div id="enbar" class="fill en"></div></div><span id="entext" class="vnum">100</span></div>
+      <div class="vrow small"><span id="armorname">Skimmer</span> · <span id="packname">Capacitor Pack</span> · <span id="speed">0</span> km/h</div>
+    </div>
+
+    <!-- bottom right: weapons -->
+    <div id="weapons"><ul id="weaponlist"></ul><div id="items"></div></div>
+
+    <!-- centre -->
+    <div id="crosshair"></div>
+    <div id="hitmarker"></div>
+    <div id="centermsg"></div>
+    <div id="bigmsg"></div>
+    <div id="stationring" class="hidden"><div></div><span>EQUIPPING</span></div>
+    <div id="oob" class="hidden">LEAVING MISSION AREA — TURN BACK</div>
+    <div id="netinfo"></div>
+    <div id="lowenergy" class="hidden">LOW ENERGY</div>
+    <div id="damageflash"></div>
+  </div>
+
+  <!-- overlays -->
+  <div id="loading" class="screen">
+    <div class="loadcard">
+      <h1>RIDGERUNNERS</h1>
+      <p class="sub">Jetpack capture-the-flag</p>
+      <p id="loadstatus">Connecting…</p>
+      <div id="loadmap"></div>
+    </div>
+  </div>
+
+  <div id="clicktoplay" class="screen hidden">
+    <div class="loadcard">
+      <h2 id="ctpmap">Map</h2>
+      <p id="ctpblurb"></p>
+      <p class="team-line">You are on <b id="ctpteam">team</b></p>
+      <button id="playbtn" class="btn primary">Click to play</button>
+      <p class="hint">F1 — controls · I — loadout · Esc — menu</p>
+    </div>
+  </div>
+
+  <div id="death" class="screen hidden transparent">
+    <div class="deathcard">
+      <h2 id="deathtitle">You were destroyed</h2>
+      <p id="deathby"></p>
+      <p id="respawnhint">Click to respawn</p>
+      <p class="hint">Press I to change loadout before respawning</p>
+    </div>
+  </div>
+
+  <div id="scoreboard" class="screen hidden transparent"><div class="sbcard"><div id="sbhead"></div><div id="sbteams"></div></div></div>
+
+  <div id="loadout" class="screen hidden">
+    <div class="panel wide">
+      <div class="panelhead"><h2>Loadout</h2><span class="hint">Applies at your next spawn or at an inventory station</span><button class="btn ghost" data-close>Close (I)</button></div>
+      <div id="loadoutbody"></div>
+    </div>
+  </div>
+
+  <div id="qcmenu" class="hidden"></div>
+
+  <div id="bigmap" class="screen hidden transparent"><canvas id="bigmapcanvas" width="900" height="900"></canvas><p class="hint">M — close map</p></div>
+
+  <div id="menu" class="screen hidden">
+    <div class="panel">
+      <div class="panelhead"><h2>Menu</h2><button class="btn ghost" data-close>Resume (Esc)</button></div>
+      <div id="menubody"></div>
+    </div>
+  </div>
+
+  <div id="help" class="screen hidden">
+    <div class="panel wide">
+      <div class="panelhead"><h2>Field manual</h2><button class="btn ghost" data-close>Close (F1)</button></div>
+      <div id="helpbody"></div>
+    </div>
+  </div>
+
+  <div id="endscreen" class="screen hidden">
+    <div class="panel wide">
+      <div class="panelhead"><h2 id="endtitle">Match over</h2><span id="endnext" class="hint"></span></div>
+      <div id="endbody"></div>
+    </div>
+  </div>
+
+  <script src="/rr/shared/defs.js"></script>
+  <script src="/rr/shared/world.js"></script>
+  <script src="/rr/shared/physics.js"></script>
+  <script src="/rr/shared/projectile.js"></script>
+  <script src="/rr/shared/quickchat.js"></script>
+  <script type="module" src="/rr/js/main.js"></script>
+</body>
+</html>

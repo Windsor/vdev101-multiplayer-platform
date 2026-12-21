@@ -4,8 +4,9 @@
  * per phase, and action handlers. See ./imposter.js for the canonical example.
  */
 const imposter = require('./imposter');
+const ridgerunners = require('./ridgerunners');
 
-const games = [imposter];
+const games = [imposter, ridgerunners];
 
 module.exports = {
   list: () => games.slice(),

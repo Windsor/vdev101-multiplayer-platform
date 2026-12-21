@@ -39,8 +39,9 @@
     return url.toString();
   }
 
-  function smsInviteHref(code) {
-    const message = `Join my Imposter Who? room. Room code: ${code}. Open ${inviteUrl(code)}`;
+  function smsInviteHref(code, gameName) {
+    const intro = gameName && gameName !== 'Imposter Who?' ? `Join my ${gameName} room.` : 'Join my Imposter Who? room.';
+    const message = `${intro} Room code: ${code}. Open ${inviteUrl(code)}`;
     return `sms:?&body=${encodeURIComponent(message)}`;
   }
 
@@ -144,6 +145,7 @@
     if (view.screen === 'home') return renderHome(view);
     if (view.screen === 'lobby') return renderLobby(view);
     if (view.screen === 'playing') return renderPlaying(view);
+    if (view.screen === 'realtime') return enterRealtime(view);
     app.innerHTML = '';
   }
 
@@ -159,8 +161,8 @@
 
     app.innerHTML = `
       <header class="header">
-        <h1>Imposter Who?</h1>
-        <p class="subtitle">Multiplayer · multiple devices</p>
+        <h1>VDev Arena</h1>
+        <p class="subtitle">Imposter Who? · Ridgerunners · multiple devices</p>
       </header>
       <main class="home">
         <section class="card">
@@ -263,7 +265,7 @@
       })
       .join('');
 
-    const smsHref = smsInviteHref(view.code);
+    const smsHref = smsInviteHref(view.code, view.game.name);
 
     app.innerHTML = `
       <header class="header">
@@ -320,6 +322,14 @@
         }
       });
     });
+  }
+
+  /** Real-time games run in their own full-screen client; identity carries over via sessionStorage. */
+  function enterRealtime(view) {
+    app.innerHTML = `
+      <header class="header"><h1>${esc(view.game.name)}</h1><span class="code-pill">${esc(view.code)}</span></header>
+      <main class="lobby"><section class="card"><p>Launching match…</p></section></main>`;
+    location.href = view.url;
   }
 
   function renderPlaying(view) {

@@ -26,6 +26,8 @@ const ROOM_TTL_MS = 60_000; // delete a room this long after the last connection
 
 const app = express();
 app.use(express.static(path.join(__dirname, 'public')));
+// three.js for the Ridgerunners 3D client
+app.use('/vendor/three', express.static(path.join(__dirname, 'node_modules', 'three')));
 app.get('/health', (req, res) => {
   res.json({
     ok: true,
@@ -77,6 +79,7 @@ function gameInfo(g) {
     description: g.description,
     minPlayers: g.minPlayers,
     maxPlayers: g.maxPlayers,
+    realtime: !!g.realtime,
     configSchema: g.configSchema || [],
   };
 }
@@ -129,6 +132,9 @@ function buildView(room, player) {
       canStart: me.isHost && room.players.length >= room.game.minPlayers,
     };
   }
+  if (room.status === 'playing' && room.game.realtime) {
+    return { ...base, screen: 'realtime', url: room.game.clientUrl };
+  }
   if (room.status === 'playing') {
     const phase = room.game.phases[room.phaseId];
     const ctx = buildCtx(room, player);
@@ -178,7 +184,10 @@ wss.on('connection', (ws) => {
     const room = rooms.get(ws.roomCode);
     if (!room) return;
     const p = room.players.find((x) => x.id === ws.player.id);
-    if (p) p.ws = null;
+    // A newer socket (e.g. the 3D client after a page switch) may already own this player.
+    if (!p || p.ws !== ws) return;
+    p.ws = null;
+    if (room.match) room.match.disconnect(p.id);
 
     // If everyone is gone, schedule room deletion. If host left, transfer host.
     const someoneConnected = room.players.some((x) => x.ws);
@@ -186,6 +195,7 @@ wss.on('connection', (ws) => {
       setTimeout(() => {
         const r = rooms.get(room.code);
         if (r && !r.players.some((x) => x.ws)) {
+          if (r.match) r.match.stop();
           rooms.delete(room.code);
         }
       }, ROOM_TTL_MS);
@@ -204,6 +214,7 @@ wss.on('connection', (ws) => {
 
 // ---------- Message router ----------
 function handle(ws, msg) {
+  if (typeof msg.type === 'string' && msg.type.startsWith('rt-')) return handleRealtime(ws, msg);
   switch (msg.type) {
     case 'create':      return handleCreate(ws, msg);
     case 'join':        return handleJoin(ws, msg);
@@ -256,7 +267,8 @@ function handleJoin(ws, msg) {
   const code = String(msg.code || '').toUpperCase().trim();
   const room = rooms.get(code);
   if (!room) return send(ws, { type: 'error', message: 'Room not found' });
-  if (room.status !== 'lobby') return send(ws, { type: 'error', message: 'Game already started' });
+  const inProgressOk = room.game.joinInProgress && room.status === 'playing';
+  if (room.status !== 'lobby' && !inProgressOk) return send(ws, { type: 'error', message: 'Game already started' });
   if (room.players.length >= room.game.maxPlayers) return send(ws, { type: 'error', message: 'Room is full' });
 
   const name = cleanName(msg.name);
@@ -268,6 +280,7 @@ function handleJoin(ws, msg) {
   const playerId = randomUUID();
   const player = { id: playerId, name, ws };
   room.players.push(player);
+  if (room.match) room.match.addHuman(playerId, name);
 
   ws.player = player;
   ws.roomCode = code;
@@ -285,7 +298,12 @@ function handleRejoin(ws, msg) {
   player.ws = ws;
   ws.player = player;
   ws.roomCode = code;
+  ws.realtime = !!msg.rt;
   send(ws, { type: 'identity', playerId: player.id, code });
+  if (room.match && ws.realtime) {
+    room.match.addHuman(player.id, player.name);
+    room.match.connect(player.id, ws);
+  }
   broadcast(room);
 }
 
@@ -313,10 +331,33 @@ function handleStart(ws) {
     shuffle,
     randomFrom,
   };
+  if (room.game.realtime) {
+    room.match = room.game.createMatch(room);
+    room.status = 'playing';
+    broadcast(room);
+    return;
+  }
   room.state = room.game.setup(ctx) || {};
   room.phaseId = room.game.initialPhase;
   room.status = 'playing';
   broadcast(room);
+}
+
+/** Messages for a running real-time match. */
+function handleRealtime(ws, msg) {
+  const room = rooms.get(ws.roomCode);
+  if (!room || !ws.player || !room.match) return;
+  if (msg.type === 'rt-lobby') {
+    // host ends the match and brings everyone back to the lobby
+    if (ws.player.id !== room.hostId) return;
+    room.match.stop();
+    room.match = null;
+    room.status = 'lobby';
+    for (const p of room.players) if (p.ws) send(p.ws, { type: 'rt-exit' });
+    broadcast(room);
+    return;
+  }
+  room.match.handleMessage(ws.player.id, msg);
 }
 
 function handleAction(ws, msg) {
@@ -345,7 +386,9 @@ function handleLeave(ws) {
   }
   const wasHost = room.hostId === ws.player.id;
   room.players = room.players.filter((p) => p.id !== ws.player.id);
+  if (room.match) room.match.removeHuman(ws.player.id);
   if (room.players.length === 0) {
+    if (room.match) room.match.stop();
     rooms.delete(room.code);
   } else {
     if (wasHost) room.hostId = room.players[0].id;
